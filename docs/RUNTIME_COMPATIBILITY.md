@@ -6,7 +6,10 @@ version, exact WASM hash, V15 metadata digest, upstream source commit and the
 reviewed capabilities. Existing packaged qualifications remain usable.
 
 Set `NOAH_RUNTIME_APPROVAL_KEY` to the trusted Ed25519 public key as 64 lowercase
-hex digits. Set `NOAH_RUNTIME_APPROVALS` to the locally installed approval file.
+hex digits. Set `NOAH_RUNTIME_APPROVALS` to the locally installed regular approval file.
+Use a direct path beneath your home, working directory, standard temporary
+directory, or one of `/etc`, `/opt`, `/run`, `/srv` and `/var`.
+The runtime does not follow symlink aliases for operator files.
 Obtain the public key from the release operator through a trusted channel.
 Treat the file and download URL as untrusted until signature verification passes.
 Use the validator or isolated report runtime for imports that need PyCryptodome.

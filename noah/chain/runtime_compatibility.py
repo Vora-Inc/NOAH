@@ -4,10 +4,14 @@ The configured public key is a local trust root. The file is untrusted until its
 signature and every record validate. A missing file leaves bundled approvals
 available. New approvals are loaded from disk at the point of use.
 """
+from contextlib import contextmanager
 from dataclasses import dataclass
 import os
 from pathlib import Path
 import re
+import stat
+import sys
+import tempfile
 
 from .sources import Unverified
 
@@ -81,8 +85,32 @@ def verify(data, key):
     return parse(payload)
 
 
+@contextmanager
+def open_operator_file(path):
+    """Open a regular operator file under a local configuration or work root."""
+    location = os.path.realpath(path)
+    roots = (Path.home(), Path.cwd(), Path(tempfile.gettempdir()),
+             Path("/etc"), Path("/opt"), Path("/run"), Path("/srv"), Path("/var"))
+    for root in roots:
+        prefix = os.path.realpath(root).rstrip(os.sep) + os.sep
+        if prefix != os.sep and location.startswith(prefix):
+            if os.path.abspath(path) != location:
+                # macOS places its standard temporary and system directories under /private.
+                native = os.path.abspath(path)
+                if not (sys.platform == "darwin" and location == "/private" + native
+                        and native.startswith(("/tmp/", "/var/", "/etc/"))):
+                    raise ValueError("operator file path aliases another location")
+            fd = os.open(location, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as stream:
+                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                    raise ValueError("operator file is not a regular file")
+                yield stream
+            return
+    raise ValueError("operator file is outside local configuration or work roots")
+
+
 def read(path, key):
-    with Path(path).open("rb") as stream:
+    with open_operator_file(path) as stream:
         return verify(stream.read(MAX_BYTES + 1), key)
 
 
@@ -115,8 +143,9 @@ def installed_revision():
     path = os.environ.get(APPROVALS_ENV)
     if path:
         try:
-            stat = Path(path).stat()
-            return (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
-        except OSError:
+            with open_operator_file(path) as stream:
+                info = os.fstat(stream.fileno())
+                return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+        except (OSError, ValueError):
             pass
     return None

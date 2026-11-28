@@ -90,6 +90,22 @@ def test_replay_upgrade_boundary_without_built_in_495(tmp_path, monkeypatch, sig
     assert token_context.runtime_identity(None, 'after')['spec_version'] == 495
 
 
+def test_registry_read_refuses_file_alias_and_named_pipe(tmp_path, monkeypatch, signed):
+    key, sign = signed
+    path = tmp_path / 'approvals'
+    path.write_bytes(sign(APPROVAL))
+    monkeypatch.setenv('NOAH_RUNTIME_APPROVAL_KEY', key)
+    monkeypatch.setenv('NOAH_RUNTIME_APPROVALS', str(path))
+    assert lookup(GENESIS, 495, 2, CODE, 'token') == APPROVAL
+    alias = tmp_path / 'alias'
+    alias.symlink_to(path)
+    pipe = tmp_path / 'pipe'
+    os.mkfifo(pipe)
+    for unsafe in (alias, pipe):
+        monkeypatch.setenv('NOAH_RUNTIME_APPROVALS', str(unsafe))
+        assert lookup(GENESIS, 495, 2, CODE, 'token') is None
+
+
 def test_qualification_requires_exact_wasm(tmp_path):
     wasm = tmp_path/'runtime.wasm'
     wasm.write_bytes(b'candidate')
@@ -170,14 +186,17 @@ def test_typescript_independently_validates_signed_approval(tmp_path, signed):
             process.exit(2);
         }
     '''
-    def check(expected):
+    def check(expected, registry=path):
         return subprocess.run(
             ['node', '--input-type=module', '-e', script, typescript.as_uri(),
              GENESIS, CODE, expected],
-            env={'PATH': os.environ['PATH'], 'NOAH_RUNTIME_APPROVALS': str(path),
+            env={'PATH': os.environ['PATH'], 'NOAH_RUNTIME_APPROVALS': str(registry),
                  'NOAH_RUNTIME_APPROVAL_KEY': key},
             check=False,
         ).returncode
     assert check(APPROVAL.metadata) == 0
+    alias = tmp_path / 'alias'
+    alias.symlink_to(path)
+    assert check(APPROVAL.metadata, alias) == 2
     path.write_bytes(path.read_bytes() + b'x')
     assert check(APPROVAL.metadata) == 2

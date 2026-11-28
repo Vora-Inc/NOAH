@@ -289,7 +289,7 @@ def publish_daily_supplements(adapter, *, now_ms=None, build_fn=None, post_fn=No
     from ..chain.sources import Refusal
     try:
         from ..reports.assignments import (supplement_dates, publish_supplement_sequence,
-                                           week_start_date, verify_week, load_supplement_prefix)
+                                           week_start_date, load_retained_week, load_supplement_prefix)
         from .weekly_runtime import signing_pair
         configuration = load_policy(adapter.report_gate_policy_path)
         directory = Path(adapter._submitted_record_dir) / "report-state/weekly-assignments"
@@ -297,15 +297,11 @@ def publish_daily_supplements(adapter, *, now_ms=None, build_fn=None, post_fn=No
             chain = adapter.runner_chain
             now_ms = chain.block_timestamp_ms(chain.head_block())
         week_name = week_start_date(now_ms // 1000).isoformat()
-        week_path = directory / f"{week_name}.json"
-        if not week_path.is_file():
-            return None
-        from ..reports.adjudication_contract import strict_json, MAX_REQUEST_BYTES
-        with week_path.open("rb") as stream:
-            raw = stream.read(MAX_REQUEST_BYTES + 1)
-        require(len(raw) <= MAX_REQUEST_BYTES, "weekly file exceeds byte limit")
         trusted = configuration["assignment_signer_public_key"]
-        week = verify_week(strict_json(raw), trusted_public_key=trusted)
+        try:
+            week = load_retained_week(directory, week_name, trusted_public_key=trusted)
+        except FileNotFoundError:
+            return None
         from ..reports.assignments import template_from_document
         require(template_from_document(week) == template_from_document(configuration),
                 "daily supplement weekly template differs")

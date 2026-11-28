@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
 from .runtime_compatibility import (
-    APPROVALS_ENV, CAPABILITIES, COMMIT, HASH, KEY_ENV, MAX_BYTES, SCHEMA, lookup, read, verify,
+    APPROVALS_ENV, CAPABILITIES, COMMIT, HASH, KEY_ENV, MAX_BYTES, SCHEMA, lookup, open_operator_file, read, verify,
 )
 from .sources import QuietArgumentParser, Refusal
 from .token_context import explicit_metadata, rpc
@@ -269,7 +269,7 @@ def main(argv=None):
     try:
         if args.command == 'install':
             if args.file:
-                with Path(args.file).open('rb') as stream:
+                with open_operator_file(args.file) as stream:
                     raw = stream.read(MAX_BYTES + 1)
             else:
                 raw = download(args.url, MAX_BYTES)
@@ -277,7 +277,11 @@ def main(argv=None):
             return 0
         from ..core.settings import Settings, parse_env_file
 
-        values = parse_env_file(Path(args.env).read_text())
+        with open_operator_file(args.env) as stream:
+            raw = stream.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            raise ValueError('operator settings exceed the size limit')
+        values = parse_env_file(raw.decode('utf-8'))
         for name in (APPROVALS_ENV, KEY_ENV):
             if name in values:
                 os.environ[name] = values[name]
@@ -300,7 +304,10 @@ def main(argv=None):
                 raise ValueError('upstream release has no recognized runtime version')
             latest = int(match[1])
             key, path = os.environ.get(KEY_ENV), os.environ.get(APPROVALS_ENV)
-            entries = read(path, key) if key and path and Path(path).exists() else {}
+            try:
+                entries = read(path, key) if key and path else {}
+            except FileNotFoundError:
+                entries = {}
             upcoming = entries.get((identity['genesis'], latest))
             output['upstream_spec'] = latest
             output['upcoming_missing'] = sorted(set(args.require) - upcoming.capabilities) if upcoming else args.require

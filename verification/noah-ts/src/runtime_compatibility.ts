@@ -1,6 +1,8 @@
 // Independently verify the operator's exact signed approvals for retained proofs.
 import { createPublicKey, verify } from 'node:crypto';
-import { closeSync, openSync, readSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readSync, realpathSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { resolve, sep } from 'node:path';
 
 const limit = 256 * 1024;
 const schema = 'noah-runtime-approvals/1';
@@ -10,19 +12,45 @@ const uint = /^(0|[1-9][0-9]{0,9})$/;
 const capabilities = new Set(['burn', 'ema', 'reports', 'token', 'weights']);
 const spkiPrefix = Buffer.from('302a300506032b6570032100', 'hex');
 
-function load(path: string, key: string): string[][] {
-  const buffer = Buffer.alloc(limit + 1);
-  const fd = openSync(path, 'r');
-  let size = 0;
-  try {
-    while (size < buffer.length) {
-      const count = readSync(fd, buffer, size, buffer.length - size, null);
-      if (!count) break;
-      size += count;
-    }
-  } finally {
-    closeSync(fd);
+function readRegistry(path: string): Buffer {
+  const requested = resolve(path);
+  const location = realpathSync(requested);
+  if (location !== requested
+      && !(process.platform === 'darwin' && location === '/private' + requested
+        && ['/tmp/', '/var/', '/etc/'].some(prefix => requested.startsWith(prefix)))) {
+    throw new Error('operator file path aliases another location');
   }
+
+  for (const root of [homedir(), process.cwd(), tmpdir(), '/etc', '/opt', '/run', '/srv', '/var']) {
+    let prefix: string;
+    try {
+      prefix = realpathSync(root);
+    } catch {
+      continue;
+    }
+    if (prefix === sep || !location.startsWith(prefix + sep)) continue;
+    const fd = openSync(location, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const info = fstatSync(fd);
+      if (!info.isFile()) throw new Error('operator file is not a regular file');
+      const buffer = Buffer.alloc(limit + 1);
+      let size = 0;
+      while (size < buffer.length) {
+        const count = readSync(fd, buffer, size, buffer.length - size, null);
+        if (!count) break;
+        size += count;
+      }
+      return buffer.subarray(0, size);
+    } finally {
+      closeSync(fd);
+    }
+  }
+  throw new Error('operator file is outside local configuration or work roots');
+}
+
+function load(path: string, key: string): string[][] {
+  const buffer = readRegistry(path);
+  const size = buffer.length;
   if (size > limit || buffer[128] !== 10) throw new Error('invalid runtime approval envelope');
   const signature = buffer.subarray(0, 128).toString('latin1');
   const payload = buffer.subarray(129, size);

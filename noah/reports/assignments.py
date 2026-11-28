@@ -738,10 +738,35 @@ def first_eligible_day(week, supplements, *, hotkey, coldkey, registration_block
     return None
 
 
+def _dated_path(directory, day):
+    root = os.path.realpath(directory)
+    name = _calendar_day(day).isoformat() + '.json'
+    path = os.path.normpath(os.path.join(root, name))
+    if not path.startswith(root.rstrip(os.sep) + os.sep):
+        raise ReportError('assignment file is outside the retention directory')
+    return Path(path)
+
+
+def load_retained_week(directory, day, *, trusted_public_key):
+    """Read and authenticate the canonical Sunday file from the retention directory."""
+    path = _dated_path(directory, _sunday(day).isoformat())
+    document = verify_week(_read_document(path), trusted_public_key=trusted_public_key)
+    _require(document['week_start'] == day, 'retained week differs from requested week')
+    return document
+
+
+def _daily_directory(directory):
+    root = Path(directory).resolve()
+    child = root / 'daily'
+    if child.resolve() != child:
+        raise ReportError('daily assignment supplement: directory alias')
+    return child
+
+
 def retain_supplement(directory, document, *, week, earlier, trusted_public_key):
     """Write ``daily/<date>.json`` once. The same bytes are returned on retry."""
     document = verify_supplement(document, week, earlier, trusted_public_key=trusted_public_key)
-    path = Path(directory) / 'daily' / (document['day'] + '.json')
+    path = _dated_path(_daily_directory(directory), document['day'])
     with _locked(directory):
         if os.path.lexists(path):
             current = verify_supplement(_read_document(path), week, earlier, trusted_public_key=trusted_public_key)
@@ -798,7 +823,7 @@ def load_supplement_prefix(directory, week, through_day, *, trusted_public_key):
     loaded = []
     day = start
     while day <= end:
-        path = Path(directory) / 'daily' / (day.isoformat() + '.json')
+        path = _dated_path(_daily_directory(directory), day.isoformat())
         if not os.path.lexists(path):
             break
         loaded.append(verify_supplement(_read_document(path), week, loaded, trusted_public_key=trusted_public_key))
@@ -822,7 +847,7 @@ def publish_supplement_sequence(directory, week, steps, roster_for, *, keypair, 
                      'supplement step')
         expected = (_sunday(week['week_start']) + timedelta(days=index)).isoformat()
         _require_sup(step['day'] == expected, 'supplement step order')
-        path = Path(directory) / 'daily' / (step['day'] + '.json')
+        path = _dated_path(_daily_directory(directory), expected)
         if os.path.lexists(path):
             current = verify_supplement(_read_document(path), week, earlier, trusted_public_key=trusted_public_key)
         else:
