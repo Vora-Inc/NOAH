@@ -67,6 +67,17 @@ def test_crossed_or_malformed_signed_body_refuses(case, mutate):
         a.verify_week(d, trusted_public_key=case.key)
 
 
+def test_daily_assignments_refuse_alias_directory(case, tmp_path):
+    retained = tmp_path / 'retained'
+    retained.mkdir()
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    (retained / 'daily').symlink_to(outside, target_is_directory=True)
+    with pytest.raises(a.ReportError, match='directory alias'):
+        a.load_supplement_prefix(
+            retained, case.signed, case.signed['week_start'], trusted_public_key=case.key)
+
+
 def test_valid_cache_only_survives_expected_network_outages(case, tmp_path, monkeypatch):
     a.cache_document(tmp_path, case.signed, trusted_public_key=case.key)
     now = datetime(2026, 11, 18, tzinfo=timezone.utc).timestamp()
