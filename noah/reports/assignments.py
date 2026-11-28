@@ -756,9 +756,8 @@ def load_retained_week(directory, day, *, trusted_public_key):
 
 
 def _daily_directory(directory):
-    root = Path(directory).resolve()
-    child = root / 'daily'
-    if child.resolve() != child:
+    child = os.path.join(os.path.realpath(directory), 'daily')
+    if os.path.realpath(child) != child:
         raise ReportError('daily assignment supplement: directory alias')
     return child
 
