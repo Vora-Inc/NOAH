@@ -291,9 +291,13 @@ def _reject_float(text: str) -> Decimal:
     raise SnapshotError(f"JSON float {text} not allowed; write amounts as strings")
 
 
+def read_json_text(text: str) -> Any:
+    return json.loads(text, object_pairs_hook=_no_duplicates, parse_float=_reject_float)
+
+
 def read_json(path: str | Path) -> Any:
     with open(path, encoding="utf-8") as fh:
-        return json.load(fh, object_pairs_hook=_no_duplicates, parse_float=_reject_float)
+        return read_json_text(fh.read())
 
 
 def load_snapshot(path: str | Path) -> Snapshot:

@@ -133,13 +133,14 @@ def test_number_and_abstention_preview(monkeypatch, capsys, choice, expected):
 
 class FakeWallet:
     def __init__(self):
-        self.coldkeypub = SimpleNamespace(ss58_address=ADDRESS)
+        self.coldkeypub = SimpleNamespace(ss58_address=ADDRESS, crypto_type=1)
+        self.unlocked = SimpleNamespace(ss58_address=ADDRESS, crypto_type=1)
         self.unlocks = 0
 
     @property
     def coldkey(self):
         self.unlocks += 1
-        return self.coldkeypub
+        return self.unlocked
 
 
 class FakeChain:
@@ -263,6 +264,33 @@ def test_never_signs_with_a_fee_higher_than_the_reviewed_fee(monkeypatch, cast_s
     monkeypatch.setattr(chain, "get_payment_info", lambda **_: {"partialFee": next(quotes)})
     monkeypatch.setattr("builtins.input", lambda _: PROPOSAL_ID)
     assert cli.main(args) == 2
+    assert chain.signs == chain.submissions == 0
+
+
+@pytest.mark.parametrize("value", [None, 0, 2, True, "1"])
+def test_refuses_unsupported_public_coldkey_before_requesting_fee(monkeypatch, cast_setup, value):
+    chain, account, args = cast_setup
+    account.coldkeypub.crypto_type = value
+    monkeypatch.setattr(chain, "get_payment_info", lambda **_: pytest.fail("fee requested"))
+    assert cli.main(args) == 2
+    assert account.unlocks == chain.signs == chain.submissions == 0
+
+
+def test_refuses_unsupported_unlocked_coldkey_before_postapproval_fee_or_sign(monkeypatch,
+                                                                                 cast_setup):
+    chain, account, args = cast_setup
+    account.unlocked.crypto_type = 2
+    estimates = []
+
+    def fee(**_):
+        estimates.append(3)
+        return {"partialFee": 3}
+
+    monkeypatch.setattr(chain, "get_payment_info", fee)
+    monkeypatch.setattr("builtins.input", lambda _: PROPOSAL_ID)
+    assert cli.main(args) == 2
+    assert estimates == [3]
+    assert account.unlocks == 1
     assert chain.signs == chain.submissions == 0
 
 

@@ -58,6 +58,13 @@ def _fee(chain, call, public_key, era):
     return fee
 
 
+def _coldkey_address(key) -> str:
+    crypto_type = getattr(key, "crypto_type", None)
+    if type(crypto_type) is not int or crypto_type != 1:  # Bittensor Wallet SR25519
+        raise VoteError("Direct voting requires an SR25519 Bittensor coldkey.")
+    return check_address(key.ss58_address)
+
+
 def _matching_remark(receipt, address: str, remark: str) -> bool:
     expected_hash = "0x" + hashlib.blake2b(remark.encode("ascii"), digest_size=32).hexdigest()
     for item in receipt.triggered_events:
@@ -105,7 +112,7 @@ def cast(ballot: Ballot, remark: str, wallet_name: str, wallet_path: str | None,
         chain, wallet, genesis, wrap_signer = _connect(wallet_name, wallet_path)
         _assert_open(chain, genesis, ballot)
         public_key = wallet.coldkeypub
-        address = check_address(public_key.ss58_address)
+        address = _coldkey_address(public_key)
         if address in ballot.proposal.excluded_coldkeys:
             raise VoteError("This wallet is listed among the ballot's exclusions.")
         call_params = {"call_module": "System", "call_function": "remark_with_event",
@@ -123,7 +130,7 @@ def cast(ballot: Ballot, remark: str, wallet_name: str, wallet_path: str | None,
         ballot = still_current()
         _assert_open(chain, genesis, ballot)
         key = wallet.coldkey
-        if check_address(key.ss58_address) != address:
+        if _coldkey_address(key) != address:
             raise VoteError("The unlocked coldkey does not match the reviewed wallet.")
         _assert_open(chain, genesis, ballot)
         # Always compose using current runtime metadata after the operator's approval.

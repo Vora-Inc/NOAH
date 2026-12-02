@@ -56,7 +56,7 @@
     },
     "README.md": {
       "mode": "100644",
-      "sha256": "7f27d28323384f9f2ba2854ee61121dec48bb79e3a88ca6c5b4065e54bf71576"
+      "sha256": "f93262fe5a72ebed859ed6731ea1c59362b293d37a82480e74a33b1e496747e1"
     },
     "SECURITY.md": {
       "mode": "100644",
@@ -97,6 +97,10 @@
     "docs/GLOSSARY.md": {
       "mode": "100644",
       "sha256": "9a7dc0309a90f3aae9cd36d49721ea846f6fe71b2fb5c309fdb7a807dc92e2ea"
+    },
+    "docs/HOLDER_VOTE.md": {
+      "mode": "100644",
+      "sha256": "f5faf7be28b8168a25f2694f574f9444d23af3f71df719811327c28e74261e22"
     },
     "docs/LEGACY_CONTRIBUTIONS.md": {
       "mode": "100644",
@@ -233,6 +237,30 @@
     "docs/runbooks/publication-status-unknown.md": {
       "mode": "100644",
       "sha256": "89ba4fa708e1978a5741d53bcf4e0c3758905f4a620d1f4ecb939bfd7bf88d78"
+    },
+    "fixtures/holder-vote/ballots/block-1705900-4cf482c58475/index.json": {
+      "mode": "100644",
+      "sha256": "d8aa7ce8a4eb219d4b7666a75f85d9b640c5f2b939ccf734c82b5e5d577f9425"
+    },
+    "fixtures/holder-vote/ballots/block-1705900-4cf482c58475/manifest.json": {
+      "mode": "100644",
+      "sha256": "4cf482c58475ae867b2ce112b9c94bf96604fd88ca94610a7a941021fe9a0fa6"
+    },
+    "fixtures/holder-vote/ballots/block-1705900-4cf482c58475/proposals/SAMPLE-UPCOMING/exclusions.json": {
+      "mode": "100644",
+      "sha256": "aeefb7039ad93b2a08e9ac81d7169997216f77ff0592e02790562fdf53425492"
+    },
+    "fixtures/holder-vote/ballots/block-1705900-4cf482c58475/proposals/SAMPLE-UPCOMING/proposal.json": {
+      "mode": "100644",
+      "sha256": "db73a9b0b86f62d0975ffded878cacd57790e58e1b90430271170ec6f4d8e46d"
+    },
+    "fixtures/holder-vote/ballots/current.txt": {
+      "mode": "100644",
+      "sha256": "944004147525a5a7f9840e138d93c4a7cf8c78a71933b3859853ae635e2d40bc"
+    },
+    "fixtures/holder-vote/recount.json": {
+      "mode": "100644",
+      "sha256": "44efef2613dd5bf88c2c3d6c4a7281550be63a915585cf7ab9ceb2037b486efa"
     },
     "fixtures/shared/MANIFEST.sha256": {
       "mode": "100644",
@@ -2650,9 +2678,57 @@
       "mode": "100644",
       "sha256": "ad03e891f103d20f0e8163937196487699ce657e8b4f90ed60ca448f8f06bf49"
     },
+    "noah_vote/__init__.py": {
+      "mode": "100644",
+      "sha256": "0d452393fcffc92e04e344df3cde9cac9fb984d5988137b10f64a4b8c143babb"
+    },
+    "noah_vote/address.py": {
+      "mode": "100644",
+      "sha256": "fb598f02f4f09f7e1f27a042335800ef348f3c675ac43612f7b2f1e9e0f54f7c"
+    },
+    "noah_vote/proposal.py": {
+      "mode": "100644",
+      "sha256": "cdf0f62e0f9aaac2ec2a048924f236a4cac9af9d84b1b0e8e2d8c7be1c39ee00"
+    },
+    "noah_vote/recount.py": {
+      "mode": "100644",
+      "sha256": "205d3b60126a4909d54a67976a1c57f58fcc612a220b0e4dce1a7ee741570d82"
+    },
+    "noah_vote/snapshot.py": {
+      "mode": "100644",
+      "sha256": "666217aeee90530f77f1d92d16ea7b251f3b0f4f0025b18886ca6cff9c5d8c69"
+    },
+    "noah_vote/tally.py": {
+      "mode": "100644",
+      "sha256": "ddebfde6fb10518c4190a5cd9f43409bea228e1d7053bf39e251df812151ad16"
+    },
+    "noah_vote/votes.py": {
+      "mode": "100644",
+      "sha256": "6fdc371a705846206806bb06fb13d9f8be3ab5c5f456967879c27bb6e419528c"
+    },
+    "noah_vote/weights.py": {
+      "mode": "100644",
+      "sha256": "66efd41a616eed9c6b907d0d9e14787cc6bfc941b455ec53d52ee6ff0ceee0d5"
+    },
+    "noah_vote_holder/__init__.py": {
+      "mode": "100644",
+      "sha256": "9c896e37dedce380167e765dcef5d8b2eb72ba073e7cc85d1e2f98ddafef1d87"
+    },
+    "noah_vote_holder/bundle.py": {
+      "mode": "100644",
+      "sha256": "21948e9d30415b5fb659fe10c7bd33d234051fc9a113d053346de93bcaaae142"
+    },
+    "noah_vote_holder/cli.py": {
+      "mode": "100644",
+      "sha256": "a484d56e45ab70ea81d2e9b6f910aec5b6cc465915b4ef3b64682e38af3e0df2"
+    },
+    "noah_vote_holder/wallet.py": {
+      "mode": "100644",
+      "sha256": "55e8817f96660d56d409862009c573fb09c038c0d1d8c305f59c1bc8d94ddc56"
+    },
     "pyproject.toml": {
       "mode": "100644",
-      "sha256": "e267263a03cc6cfe7d04fcd506ba6a113a3a82687fb140943c1cfed82ca9cdca"
+      "sha256": "30cdf6955ee26468d96d54c583af050fbb576f82ff548bb8d8ebbf077e2e106d"
     },
     "report-requirements-lock.txt": {
       "mode": "100644",
@@ -2741,6 +2817,10 @@
     "scripts/tests/test_day_close_starter_refusal.py": {
       "mode": "100644",
       "sha256": "30c9bf0235d45182281d6ad0d56f679051da8aa28c0eecc492ca13c718ee147f"
+    },
+    "scripts/tests/test_holder_cli.py": {
+      "mode": "100644",
+      "sha256": "bf453a229e1d630061201f86bfbf153a4f841c567ffd184097bed7a0682a2ccb"
     },
     "scripts/tests/test_install_preserves_environment.py": {
       "mode": "100644",
@@ -3044,9 +3124,9 @@
     }
   },
   "review": {
-    "date": "2026-11-28",
-    "evidence_sha256": "b4111dc6062d2fa8fb5ee7db07139fb1120cc76dfe59acb44e6ea494871af78b",
-    "owner": "Codex independent public dependency reviewer (public_dependency_review)",
+    "date": "2026-12-02",
+    "evidence_sha256": "4411222026330b3c193c37c882d571f646213fa6318e6520ea6bd469ed43ad08",
+    "owner": "Codex independent holder-vote dependency reviewer",
     "status": "reviewed"
   },
   "schema": "noah.application-vex/1",

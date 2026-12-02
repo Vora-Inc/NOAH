@@ -40,7 +40,7 @@ Each wallet has one counted choice per proposal. You can change your choice duri
 
    Review the ballot, coldkey, chain and estimated fee before confirming. Your existing Bittensor wallet handles unlocking. Use `--abstain` to abstain, or `--number 12.5` for a numerical ballot. If the command reports an unknown outcome, check the transaction hash in finalized chain history before trying again.
 
-The casting command uses a direct local wallet. You can also copy the exact remark shown by preview and use a wallet that supports the `System.remark_with_event` call on Bittensor Finney. Submit the remark bytes during the ballot window. The account recorded as the remark sender must be the holding coldkey, including when using a proxy or multisig. Submit early enough for inclusion by the closing block.
+The casting command uses a direct local wallet with an SR25519 coldkey. You can also copy the exact remark shown by preview and use a wallet that supports the `System.remark_with_event` call on Bittensor Finney. Submit the remark bytes during the ballot window. The account recorded as the remark sender must be the holding coldkey, including when using a proxy or multisig. Submit early enough for inclusion by the closing block.
 
 ## How the result is counted and published
 
@@ -50,9 +50,9 @@ The casting command uses a direct local wallet. You can also copy the exact rema
 4. Anyone can download the recount file for a published result and rerun the tally from these inputs.
 
    ```sh
-   python -m noah_vote.recount recount.json
+   python -m noah_vote.recount < recount.json
    # Sample data, no wallet or chain connection
-   python -m noah_vote.recount fixtures/holder-vote/recount.json
+   python -m noah_vote.recount < fixtures/holder-vote/recount.json
    ```
 
 The recount checks the calculation against the supplied inputs. Checking whether those inputs cover the complete chain history is a separate archive verification.

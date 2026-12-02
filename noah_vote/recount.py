@@ -4,7 +4,7 @@ One JSON file holding everything needed to rerun the count: the proposal,
 the snapshot references, the per-wallet weights, the current votes, and the
 result. Check one with:
 
-    python3 -m noah_vote.recount path/to/recount.json
+    python3 -m noah_vote.recount < path/to/recount.json
 
 Exit status 0 = the rerun matches, 1 = mismatch, 2 = the file is unreadable.
 """
@@ -23,7 +23,7 @@ from typing import Any, Mapping, Sequence
 from .proposal import CHOICE, ProposalError, parse_number, parse_proposal, strict_key
 import datetime as dt
 
-from .snapshot import CloseLocks, Snapshot, SnapshotError, read_json
+from .snapshot import CloseLocks, Snapshot, SnapshotError, read_json, read_json_text
 from .tally import TallyInputError, TallyResult, WeightRow, tally
 from .votes import KIND_ABSTAIN, KIND_NUMBER, KIND_OPTION, Vote, VoteCount
 
@@ -419,12 +419,17 @@ def check_recount_file(path: str | Path) -> RecountReport:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
-    if len(args) != 1:
-        print("usage: python3 -m noah_vote.recount RECOUNT.json", file=sys.stderr)
+    usage = "usage: python3 -m noah_vote.recount < RECOUNT.json"
+    if args in (["-h"], ["--help"]):
+        print(usage)
+        return 0
+    if args or sys.stdin.isatty():
+        print(usage, file=sys.stderr)
         return 2
     try:
-        report = check_recount_file(args[0])
-    except (RecountError, OSError) as err:
+        doc = read_json_text(sys.stdin.buffer.read().decode("utf-8"))
+        report = check_recount(doc)
+    except (ValueError, OSError) as err:
         print(f"ERROR: {err}", file=sys.stderr)
         return 2
     if report.matches:
