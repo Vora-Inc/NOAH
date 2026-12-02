@@ -1,0 +1,46 @@
+{
+ "block_seconds": 12,
+ "format": "noah-holder-vote/bundle/v1",
+ "generated_at": "2026-04-09T00:00:00Z",
+ "generated_at_block": 1705900,
+ "generated_at_block_time_approx": "2026-04-09T01:00:00Z",
+ "label": "SAMPLE - synthetic data, not a real vote",
+ "mock": true,
+ "proposals": [
+  {
+   "close_block": 1748800,
+   "close_time_approx": "2026-04-15T00:00:00Z",
+   "files": [
+    "exclusions.json",
+    "proposal.json"
+   ],
+   "first_published_block": 1705600,
+   "notes": [
+    {
+     "choice": "yes",
+     "label": "Yes",
+     "note": "NOAHV1:SAMPLE-UPCOMING:option:yes"
+    },
+    {
+     "choice": "no",
+     "label": "No",
+     "note": "NOAHV1:SAMPLE-UPCOMING:option:no"
+    },
+    {
+     "choice": "abstain",
+     "label": "Abstain",
+     "note": "NOAHV1:SAMPLE-UPCOMING:abstain"
+    }
+   ],
+   "open_block": 1720000,
+   "open_time_approx": "2026-04-11T00:00:00Z",
+   "path": "proposals/SAMPLE-UPCOMING/",
+   "proposal_id": "SAMPLE-UPCOMING",
+   "proposal_sha256": "33cfb8d3cab97190a96d5ddca1116f990960a3e0204ea66ec69bb8ed2e7259d2",
+   "question": "Rename the community chat channel so newcomers can find it?",
+   "standing_exclusions_sha256": null,
+   "status": "upcoming",
+   "type": "choice"
+  }
+ ]
+}

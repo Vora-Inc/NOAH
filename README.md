@@ -28,6 +28,7 @@ before signing a transaction.
 | Review the validator | [Validator guide](docs/VALIDATOR_QUICKSTART.md) |
 | Find miner/validator commands | [Command guide](docs/COMMANDS.md) |
 | Review optional miner reports | [Miner reports](docs/REPORTS.md) |
+| Learn how holders can vote and check the count | [Holder voting proposal](docs/HOLDER_VOTE.md) |
 | Run repository checks | [Testing](docs/TESTING.md) |
 | Trace the implementation | [Architecture and review map](docs/REVIEW.md) |
 

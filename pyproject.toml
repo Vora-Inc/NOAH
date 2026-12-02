@@ -26,6 +26,7 @@ dependencies = []
 [project.scripts]
 noah-miner = "noah.deposits.assistant.miner_cli:entry"
 noah-validator = "noah.reports.dispatch:validator_entry"
+noah-vote = "noah_vote_holder.cli:main"
 
 [project.optional-dependencies]
 # DEV ONLY, DELIBERATELY, AND NEVER IN `dependencies` ABOVE.

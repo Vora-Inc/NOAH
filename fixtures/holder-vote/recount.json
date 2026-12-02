@@ -1,0 +1,303 @@
+{
+  "format": "noah-holder-vote/recount/v2",
+  "proposal": {
+    "format": "noah-holder-vote/proposal/v1",
+    "proposal_id": "NP-SAMPLE-1",
+    "question": "Adopt the sample change?",
+    "type": "choice",
+    "options": [
+      {
+        "id": "yes",
+        "label": "Yes"
+      },
+      {
+        "id": "no",
+        "label": "No"
+      }
+    ],
+    "open_block": 1280800,
+    "close_block": 1331200,
+    "missed_turnout_rule": "extend",
+    "exclusions": [
+      {
+        "coldkey": "5ET4ZVRMCvG1ufk33PjeS8rKksFNYsqW4mFrNyyQ4pB36mJP",
+        "reason": "team account"
+      },
+      {
+        "coldkey": "5FKgnvHY2KHSxrsQwqFcFjbELwZvugD4CjYwfaN839hcZoDg",
+        "reason": "protocol account"
+      }
+    ]
+  },
+  "snapshots": {
+    "open": {
+      "day": "2025-02-09",
+      "block_number": 1280800,
+      "block_hash": "0x0000000000000000000000000000000000000000000000000000000000138b20"
+    },
+    "window_start": {
+      "day": "2025-01-11",
+      "block_number": 1072000,
+      "block_hash": "0x0000000000000000000000000000000000000000000000000000000000105b80"
+    },
+    "history_start": {
+      "day": "2025-01-01",
+      "block_number": 1000000,
+      "block_hash": "0x00000000000000000000000000000000000000000000000000000000000f4240"
+    },
+    "close_locks": {
+      "day": "2025-02-16",
+      "block_number": 1331200,
+      "block_hash": "0x0000000000000000000000000000000000000000000000000000000000145000"
+    }
+  },
+  "weights": {
+    "eligible_weight_total": "432.8018264840182648401826484",
+    "wallets": {
+      "5ET4ZVRMCvG1ufk33PjeS8rKksFNYsqW4mFrNyyQ4pB36mJP": {
+        "base": "0",
+        "total_weight": "0",
+        "excluded": true,
+        "exclusion_reason": "team account"
+      },
+      "5FKgnvHY2KHSxrsQwqFcFjbELwZvugD4CjYwfaN839hcZoDg": {
+        "base": "0",
+        "total_weight": "0",
+        "excluded": true,
+        "exclusion_reason": "protocol account"
+      },
+      "5Flat-hotkey-mover": {
+        "base": "100",
+        "total_weight": "101.0958904109589041095890411",
+        "excluded": false,
+        "exclusion_reason": null
+      },
+      "5Late-buyer": {
+        "base": "60",
+        "total_weight": "60.55068493150684931506849315",
+        "excluded": false,
+        "exclusion_reason": null
+      },
+      "5Perpetual-40": {
+        "base": "100",
+        "total_weight": "113.0958904109589041095890411",
+        "excluded": false,
+        "exclusion_reason": null
+      },
+      "5Perpetual-switched-off": {
+        "base": "100",
+        "total_weight": "116.0958904109589041095890411",
+        "excluded": false,
+        "exclusion_reason": null
+      },
+      "5Receiver": {
+        "base": "16.66666666666666666666666667",
+        "total_weight": "16.68949771689497716894977169",
+        "excluded": false,
+        "exclusion_reason": null
+      },
+      "5Seller": {
+        "base": "25",
+        "total_weight": "25.27397260273972602739726028",
+        "excluded": false,
+        "exclusion_reason": null
+      },
+      "5Sender": {
+        "base": "0",
+        "total_weight": "0.00",
+        "excluded": false,
+        "exclusion_reason": null
+      }
+    }
+  },
+  "votes": [
+    {
+      "coldkey": "5ET4ZVRMCvG1ufk33PjeS8rKksFNYsqW4mFrNyyQ4pB36mJP",
+      "kind": "option",
+      "value": "yes",
+      "block_number": 1296000,
+      "event_index": 0
+    },
+    {
+      "coldkey": "5FKgnvHY2KHSxrsQwqFcFjbELwZvugD4CjYwfaN839hcZoDg",
+      "kind": "option",
+      "value": "no",
+      "block_number": 1296500,
+      "event_index": 3
+    },
+    {
+      "coldkey": "5Flat-hotkey-mover",
+      "kind": "option",
+      "value": "yes",
+      "block_number": 1280800,
+      "event_index": 0
+    },
+    {
+      "coldkey": "5Late-buyer",
+      "kind": "option",
+      "value": "no",
+      "block_number": 1300000,
+      "event_index": 5
+    },
+    {
+      "coldkey": "5Perpetual-40",
+      "kind": "option",
+      "value": "no",
+      "block_number": 1331200,
+      "event_index": 3
+    },
+    {
+      "coldkey": "5Perpetual-switched-off",
+      "kind": "option",
+      "value": "no",
+      "block_number": 1300000,
+      "event_index": 1
+    },
+    {
+      "coldkey": "5Receiver",
+      "kind": "abstain",
+      "value": null,
+      "block_number": 1290000,
+      "event_index": 0
+    },
+    {
+      "coldkey": "5Seller",
+      "kind": "option",
+      "value": "yes",
+      "block_number": 1285000,
+      "event_index": 2
+    },
+    {
+      "coldkey": "5Sender",
+      "kind": "option",
+      "value": "yes",
+      "block_number": 1295000,
+      "event_index": 1
+    }
+  ],
+  "result": {
+    "proposal_id": "NP-SAMPLE-1",
+    "type": "choice",
+    "outcome": "winner",
+    "eligible_weight_total": "432.8018264840182648401826484",
+    "eligible_weight_exact": "432.80182648401826484018264842",
+    "voted_weight": "432.80182648401826484018264842",
+    "turnout": "1.000000000000000000",
+    "turnout_bar": "0.20",
+    "turnout_met": true,
+    "missed_turnout_rule": "extend",
+    "missed_turnout_rule_applied": false,
+    "min_base_weight": null,
+    "abstain_weight": "16.68949771689497716894977169",
+    "votes": [
+      {
+        "coldkey": "5ET4ZVRMCvG1ufk33PjeS8rKksFNYsqW4mFrNyyQ4pB36mJP",
+        "kind": "option",
+        "value": "yes",
+        "block_number": 1296000,
+        "event_index": 0,
+        "wallet_base": "0",
+        "wallet_total_weight": "0",
+        "counted_weight": "0",
+        "status": "excluded"
+      },
+      {
+        "coldkey": "5FKgnvHY2KHSxrsQwqFcFjbELwZvugD4CjYwfaN839hcZoDg",
+        "kind": "option",
+        "value": "no",
+        "block_number": 1296500,
+        "event_index": 3,
+        "wallet_base": "0",
+        "wallet_total_weight": "0",
+        "counted_weight": "0",
+        "status": "excluded"
+      },
+      {
+        "coldkey": "5Flat-hotkey-mover",
+        "kind": "option",
+        "value": "yes",
+        "block_number": 1280800,
+        "event_index": 0,
+        "wallet_base": "100",
+        "wallet_total_weight": "101.0958904109589041095890411",
+        "counted_weight": "101.0958904109589041095890411",
+        "status": "counted"
+      },
+      {
+        "coldkey": "5Late-buyer",
+        "kind": "option",
+        "value": "no",
+        "block_number": 1300000,
+        "event_index": 5,
+        "wallet_base": "60",
+        "wallet_total_weight": "60.55068493150684931506849315",
+        "counted_weight": "60.55068493150684931506849315",
+        "status": "counted"
+      },
+      {
+        "coldkey": "5Perpetual-40",
+        "kind": "option",
+        "value": "no",
+        "block_number": 1331200,
+        "event_index": 3,
+        "wallet_base": "100",
+        "wallet_total_weight": "113.0958904109589041095890411",
+        "counted_weight": "113.0958904109589041095890411",
+        "status": "counted"
+      },
+      {
+        "coldkey": "5Perpetual-switched-off",
+        "kind": "option",
+        "value": "no",
+        "block_number": 1300000,
+        "event_index": 1,
+        "wallet_base": "100",
+        "wallet_total_weight": "116.0958904109589041095890411",
+        "counted_weight": "116.0958904109589041095890411",
+        "status": "counted"
+      },
+      {
+        "coldkey": "5Receiver",
+        "kind": "abstain",
+        "value": null,
+        "block_number": 1290000,
+        "event_index": 0,
+        "wallet_base": "16.66666666666666666666666667",
+        "wallet_total_weight": "16.68949771689497716894977169",
+        "counted_weight": "16.68949771689497716894977169",
+        "status": "counted"
+      },
+      {
+        "coldkey": "5Seller",
+        "kind": "option",
+        "value": "yes",
+        "block_number": 1285000,
+        "event_index": 2,
+        "wallet_base": "25",
+        "wallet_total_weight": "25.27397260273972602739726028",
+        "counted_weight": "25.27397260273972602739726028",
+        "status": "counted"
+      },
+      {
+        "coldkey": "5Sender",
+        "kind": "option",
+        "value": "yes",
+        "block_number": 1295000,
+        "event_index": 1,
+        "wallet_base": "0",
+        "wallet_total_weight": "0.00",
+        "counted_weight": "0",
+        "status": "no_weight"
+      }
+    ],
+    "option_weights": {
+      "yes": "126.36986301369863013698630138",
+      "no": "289.74246575342465753424657535"
+    },
+    "leaders": [
+      "no"
+    ],
+    "winner": "no"
+  },
+  "inputs_sha256": "635f35d91336a45993474ef0617e668f94ae477ed8ce0316c82fab6f78319ef9"
+}

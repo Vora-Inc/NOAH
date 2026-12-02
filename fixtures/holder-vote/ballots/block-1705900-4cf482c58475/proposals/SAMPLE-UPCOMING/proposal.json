@@ -1,0 +1,29 @@
+{
+ "close_block": 1748800,
+ "exclusions": [
+  {
+   "coldkey": "5DqP8qAE2gNaXJ5RgtCsVsXCR7DjLXsuFbNstZ3ZsJdxNhak",
+   "reason": "team account"
+  },
+  {
+   "coldkey": "5DqP8qAE2gNaXJ5RgtA9qBoCnh2evZpFGwGGFaEZzj8HaPbK",
+   "reason": "protocol account"
+  }
+ ],
+ "format": "noah-holder-vote/proposal/v1",
+ "missed_turnout_rule": "close",
+ "open_block": 1720000,
+ "options": [
+  {
+   "id": "yes",
+   "label": "Yes"
+  },
+  {
+   "id": "no",
+   "label": "No"
+  }
+ ],
+ "proposal_id": "SAMPLE-UPCOMING",
+ "question": "Rename the community chat channel so newcomers can find it?",
+ "type": "choice"
+}
