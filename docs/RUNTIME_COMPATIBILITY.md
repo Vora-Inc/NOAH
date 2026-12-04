@@ -32,6 +32,40 @@ Retain the file with historical scoring evidence so verifiers can still read
 proofs from an earlier runtime. Rotate a compromised approval key through the
 normal managed release and verify historical evidence before retiring its files.
 
+## Keep miner and validator approvals current
+
+Configure one HTTPS feed of successive signed registries. Keep the signer
+offline and serve only the signed registry. Append newly qualified runtimes
+while retaining prior entries for historical replay.
+
+Give the refresh job a dedicated settings file and point the miner, validator,
+and report workers at the same local path and public key.
+
+```dotenv
+NOAH_RUNTIME_APPROVALS=/etc/noah-runtime-compatibility/registry.approvals
+NOAH_RUNTIME_APPROVAL_KEY=<trusted-ed25519-public-key-hex>
+NOAH_RUNTIME_APPROVAL_URL=https://releases.example.test/runtime-approvals
+```
+
+Run this command once to verify the feed, then use the host scheduler to run
+it every five minutes. Use the isolated report interpreter on miner hosts or
+the validator interpreter on validator hosts.
+
+```sh
+python -B -m noah.chain.runtime_upgrade sync --env /path/to/runtime-sync.env
+```
+
+Keep write access to the registry directory with the refresh job owner. For
+containers, mount the directory so the readers can see atomic replacements
+of the registry file. Give consumer containers a read-only mount and pass
+only the path and verification key to them. Monitor refresh failures through
+the scheduler and keep the last verified registry available during a feed outage.
+
+Python and TypeScript verify the local registry independently. They read
+entries on demand, and the validator retries a runtime-gated day when the
+registry changes. Once the feed is configured, publishing an approval for a
+compatible runtime requires no new miner image or validator release.
+
 Operators can exercise a prospective runtime with `runtime_upgrade rehearse`
 on two finalized qualification readers. For an unapproved runtime provide
 `--source` with the full reviewed source commit and `--wasm` with the exact
