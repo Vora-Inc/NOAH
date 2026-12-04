@@ -8,7 +8,7 @@ import subprocess
 import pytest
 
 from ...chain import runtime_upgrade, token_context
-from ...chain.runtime_compatibility import Approval, RuntimeApprovalRequired, lookup, verify
+from ...chain.runtime_compatibility import Approval, RuntimeApprovalRequired, installed_revision, lookup, verify
 from ...chain.runtime_upgrade import install, verify_wasm
 
 GENESIS = '0x' + '01' * 32
@@ -104,6 +104,45 @@ def test_registry_read_refuses_file_alias_and_named_pipe(tmp_path, monkeypatch, 
     for unsafe in (alias, pipe):
         monkeypatch.setenv('NOAH_RUNTIME_APPROVALS', str(unsafe))
         assert lookup(GENESIS, 495, 2, CODE, 'token') is None
+
+
+def test_refresh_admits_new_runtime_without_replacing_consumers(tmp_path, monkeypatch, signed, capsys):
+    key, sign = signed
+    path = tmp_path / 'approvals'
+    config = tmp_path / 'sync.env'
+    url = 'https://releases.example.test/runtime-approvals'
+    config.write_text(
+        f'NOAH_RUNTIME_APPROVALS={path}\nNOAH_RUNTIME_APPROVAL_KEY={key}\n'
+        f'NOAH_RUNTIME_APPROVAL_URL={url}\n'
+    )
+    monkeypatch.setenv('NOAH_RUNTIME_APPROVALS', str(path))
+    monkeypatch.setenv('NOAH_RUNTIME_APPROVAL_KEY', key)
+    install(path, sign(APPROVAL), key)
+    previous_revision = installed_revision()
+    new = replace(APPROVAL, spec=496, code='0x' + '03' * 32,
+                  capabilities=APPROVAL.capabilities | {'reports'})
+    payload = sign(APPROVAL, new)
+
+    def fetch(actual_url, limit):
+        assert actual_url == url
+        assert limit == runtime_upgrade.MAX_BYTES
+        if isinstance(payload, OSError):
+            raise payload
+        return payload
+
+    monkeypatch.setattr(runtime_upgrade, 'download', fetch)
+    args = ['sync', '--env', str(config)]
+    assert lookup(GENESIS, 496, 2, new.code, 'reports') is None
+    assert runtime_upgrade.main(args) == 0
+    assert '"status": "synchronized"' in capsys.readouterr().out
+    assert installed_revision() != previous_revision
+    assert lookup(GENESIS, 496, 2, new.code, 'reports') == new
+    assert lookup(GENESIS, 496, 2, new.code, 'weights') == new
+    assert lookup(GENESIS, 495, 2, CODE, 'token') == APPROVAL
+    saved = path.read_bytes()
+    for payload in (sign(APPROVAL), saved + b'x', OSError('feed unavailable')):
+        assert runtime_upgrade.main(args) == 1
+        assert path.read_bytes() == saved
 
 
 def test_qualification_requires_exact_wasm(tmp_path):

@@ -7,7 +7,7 @@ VERSION = "0.1.0"
 # signed calculation identity are unchanged. Legacy is retained replay only.
 COVERAGE_LEGACY = "alpha-out-v1"
 COVERAGE_STAKED_V2 = "total-alpha-staked-v2"
-STAKED_COVERAGE_SPECS = frozenset({483, 492, 493, 494, 495, 497})
+STAKED_COVERAGE_SPECS = frozenset({483, 492, 493, 494, 495, 497, 498})
 
 # Public Ark coldkey. SS58 prefix 42. Not a secret.
 ARK_SS58 = "5EL1nNebm9e3iKBz3G8vELKYqYVWN4iyda8a79esydKBsba3"
@@ -31,6 +31,7 @@ SUBTENSOR_493_PIN = "8b407e40988ea7a251abb6dbc07a9ab7d602b740"
 SUBTENSOR_494_PIN = "a68c6e8c65411a842fbf69269dc385aa13041391"
 SUBTENSOR_495_PIN = "e536e6bf4bfa58f1ec4506dff0147e1f9b1c1900"
 SUBTENSOR_497_PIN = "24e1fc7b12ea7ce9d390925dac602ba961997824"
+SUBTENSOR_498_PIN = "24df82f16984c684f0380344c27c3715995cb1dd"
 
 # Reviewed runtime 483 adapter, restricted to the official release code.
 # Other chains/code with that spec number are not implicitly compatible.
@@ -50,6 +51,10 @@ RUNTIME_495_CODE_HASH = "0x7f4f60f27f1cbdb92a8413d8280217789229f54189e48a501ada2
 # Official v497 WASM matches the finalized Finney snapshot. The v495-to-v497
 # runtime changes preserve the Commitments call and report storage/API contracts.
 RUNTIME_497_CODE_HASH = "0x1ef826aebed0d77300b7da09d4e3b23ad507317d72c8c01d827537643dbf2c15"
+# Official v498 tag 24df82f1. Supplied Finney code at finalized block 9638795.
+# The v497-to-v498 diff preserves Commitments, staking/weights calls, and the
+# ValidateAllowed proxy filter.
+RUNTIME_498_CODE_HASH = "0x40d46b2ecf0242659b043822302ba9a9932ef7839bf65ef349706747c911121d"
 RUNTIME_CODE_PINS = {
     483: RUNTIME_483_CODE_HASH,
     491: RUNTIME_491_CODE_HASH,
@@ -58,6 +63,7 @@ RUNTIME_CODE_PINS = {
     494: RUNTIME_494_CODE_HASH,
     495: RUNTIME_495_CODE_HASH,
     497: RUNTIME_497_CODE_HASH,
+    498: RUNTIME_498_CODE_HASH,
 }
 
 MINIMUM_RESERVE = 1_000_000

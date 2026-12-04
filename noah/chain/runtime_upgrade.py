@@ -11,12 +11,14 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
 from .runtime_compatibility import (
-    APPROVALS_ENV, CAPABILITIES, COMMIT, HASH, KEY_ENV, MAX_BYTES, SCHEMA, lookup, open_operator_file, read, verify,
+    APPROVALS_ENV, CAPABILITIES, COMMIT, HASH, KEY_ENV, MAX_BYTES, SCHEMA, SHA256,
+    lookup, open_operator_file, read, verify,
 )
 from .sources import QuietArgumentParser, Refusal
 from .token_context import explicit_metadata, rpc
 
 UPSTREAM = 'https://api.github.com/repos/RaoFoundation/subtensor/releases/latest'
+FEED_ENV = 'NOAH_RUNTIME_APPROVAL_URL'
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -25,8 +27,9 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def download(url, limit):
-    if urlsplit(url).scheme != 'https':
-        raise ValueError('runtime approval downloads require HTTPS')
+    parsed = urlsplit(url)
+    if parsed.scheme != 'https' or not parsed.hostname or parsed.username is not None or parsed.fragment:
+        raise ValueError('runtime approval downloads require a direct HTTPS URL')
     with build_opener(NoRedirect).open(url, timeout=20) as response:
         raw = response.read(limit + 1)
     if len(raw) > limit:
@@ -69,6 +72,27 @@ def install(destination, data, key):
         finally:
             Path(path).unlink(missing_ok=True)
     return len(updated)
+
+
+def read_environment(path):
+    from ..core.settings import parse_env_file
+
+    with open_operator_file(path) as stream:
+        raw = stream.read(MAX_BYTES + 1)
+    if len(raw) > MAX_BYTES:
+        raise ValueError('operator settings exceed the size limit')
+    return parse_env_file(raw.decode('utf-8'))
+
+
+def sync(config_path):
+    config = read_environment(config_path)
+    if set(config) != {APPROVALS_ENV, KEY_ENV, FEED_ENV}:
+        raise ValueError('runtime sync config must contain the registry path, trust key and feed URL')
+    destination = Path(config[APPROVALS_ENV])
+    key = config[KEY_ENV]
+    if not destination.is_absolute() or not SHA256.fullmatch(key):
+        raise ValueError('runtime sync requires an absolute registry path and a valid trust key')
+    return install(destination, download(config[FEED_ENV], MAX_BYTES), key)
 
 
 def finalized(connection):
@@ -265,8 +289,13 @@ def main(argv=None):
     source = update.add_mutually_exclusive_group(required=True)
     source.add_argument('--file')
     source.add_argument('--url')
+    sync_feed = sub.add_parser('sync')
+    sync_feed.add_argument('--env', required=True)
     args = parser.parse_args(argv)
     try:
+        if args.command == 'sync':
+            print(json.dumps({'status': 'synchronized', 'entries': sync(args.env)}))
+            return 0
         if args.command == 'install':
             if args.file:
                 with open_operator_file(args.file) as stream:
@@ -275,13 +304,9 @@ def main(argv=None):
                 raw = download(args.url, MAX_BYTES)
             print(json.dumps({'status': 'installed', 'entries': install(args.path, raw, args.key)}))
             return 0
-        from ..core.settings import Settings, parse_env_file
+        from ..core.settings import Settings
 
-        with open_operator_file(args.env) as stream:
-            raw = stream.read(MAX_BYTES + 1)
-        if len(raw) > MAX_BYTES:
-            raise ValueError('operator settings exceed the size limit')
-        values = parse_env_file(raw.decode('utf-8'))
+        values = read_environment(args.env)
         for name in (APPROVALS_ENV, KEY_ENV):
             if name in values:
                 os.environ[name] = values[name]
