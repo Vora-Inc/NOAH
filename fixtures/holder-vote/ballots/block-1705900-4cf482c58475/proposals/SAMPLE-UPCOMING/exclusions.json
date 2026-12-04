@@ -1,0 +1,12 @@
+{
+ "exclusions": [
+  {
+   "coldkey": "5DqP8qAE2gNaXJ5RgtCsVsXCR7DjLXsuFbNstZ3ZsJdxNhak",
+   "label": "team account"
+  },
+  {
+   "coldkey": "5DqP8qAE2gNaXJ5RgtA9qBoCnh2evZpFGwGGFaEZzj8HaPbK",
+   "label": "protocol account"
+  }
+ ]
+}

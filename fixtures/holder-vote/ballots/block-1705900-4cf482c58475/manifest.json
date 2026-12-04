@@ -1,0 +1,21 @@
+{
+ "files": {
+  "index.json": {
+   "bytes": 1209,
+   "sha256": "d8aa7ce8a4eb219d4b7666a75f85d9b640c5f2b939ccf734c82b5e5d577f9425"
+  },
+  "proposals/SAMPLE-UPCOMING/exclusions.json": {
+   "bytes": 231,
+   "sha256": "aeefb7039ad93b2a08e9ac81d7169997216f77ff0592e02790562fdf53425492"
+  },
+  "proposals/SAMPLE-UPCOMING/proposal.json": {
+   "bytes": 589,
+   "sha256": "db73a9b0b86f62d0975ffded878cacd57790e58e1b90430271170ec6f4d8e46d"
+  }
+ },
+ "format": "noah-holder-vote/bundle/v1",
+ "generated_at": "2026-04-09T00:00:00Z",
+ "generated_at_block": 1705900,
+ "label": "SAMPLE - synthetic data, not a real vote",
+ "mock": true
+}
