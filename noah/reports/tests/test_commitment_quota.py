@@ -185,7 +185,7 @@ def test_unknown_send_reconciles_without_reopening_quota_or_signer(case):
     assert not result['sent'] and result['commit']=='finalized' and len(fake.sent)==1
 
 
-@pytest.mark.parametrize('spec', [495, 497])
+@pytest.mark.parametrize('spec', [495, 497, 498])
 def test_current_runtime_requires_the_reviewed_code_and_transaction_two(spec):
     from noah.reports.backing.constants import RUNTIME_CODE_PINS
     code = RUNTIME_CODE_PINS[spec]
