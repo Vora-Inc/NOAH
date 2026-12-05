@@ -414,6 +414,23 @@ actual frozen paired-reader request under the configured resource bounds.
 Final Linux release checks and actual host qualification remain required before
 claiming production readiness.
 
+## Daily emission forecasts
+
+The official Mainnet assignment site serves signed forecast rounds at
+`https://subnet82.com/miner-assignment/forecast/YYYY-MM-DD.json`. Use the
+miner CLI to verify the signed round against your assignment configuration and
+its finalized snapshot, then write a private forecast input file.
+
+```sh
+noah-miner report --config noah-deposit.ini forecast-input \
+  --day YYYY-MM-DD --predictions predictions.json --out forecast-input.json
+```
+
+Supply a JSON object mapping subnet IDs to integer parts per million, or omit
+`--predictions` to use the carry baseline. Pass the resulting file with
+`--forecast-file` to scheduled reporting. The input command does not submit a
+commitment or a reveal.
+
 ## Validator commands
 
 Obtain the round and miner roster from trusted operator configuration. The roster

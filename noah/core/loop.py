@@ -2397,9 +2397,12 @@ def run_forever(
         last_attempted_tempo = result.last_attempted_tempo
         from .epoch_work import maintain
         maintain(chain, lock_path)
-        from .report_runtime import publish_weekly, publish_daily_supplements
+        from .report_runtime import publish_weekly, publish_daily_supplements, run_forecast_cycle
         publish_weekly(chain)
         publish_daily_supplements(chain)
+        # Default OFF. With the forecast lane on it starts a separate read-only
+        # process and returns at once; it cannot raise or wait.
+        run_forecast_cycle(chain, diagnostic)
         diagnostic(f"[loop] {result.outcome}: {result.detail}", severity=result.log_severity)
         if on_tick is not None:
             on_tick(result)

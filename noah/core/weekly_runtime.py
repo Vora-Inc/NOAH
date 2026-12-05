@@ -2,7 +2,7 @@
 from pathlib import Path
 
 from .calculation_record import artifact, durable_write, encoded, retain, verify
-from .report_publication import require, semantic_digest
+from .report_publication import FORECAST_REWARD as FORECAST_REWARD_NAME, require, semantic_digest
 
 TEMPLATE = 'noah.weekly-assignment-template/2'
 AUTHORITY = 'report-state/weekly-template.json'
@@ -55,7 +55,7 @@ def marker_path(directory, day):
     return Path(directory) / 'report-state' / f'day-{day}.no-bonus.json'
 
 
-def _proof_context(directory, source, configuration, reason, week, transition):
+def _proof_context(directory, source, configuration, reason, week, transition, forecast_paid=False):
     context = artifact(directory, source, 'context')
     require(context.get('scoring_mode') in ('points-204040-v5', 'points-204040-v6')
             and not any(k in context for k in ('report_gate', 'report_no_bonus', 'starter_overlay', 'burn_allocation')),
@@ -75,29 +75,67 @@ def _proof_context(directory, source, configuration, reason, week, transition):
     else:
         verify_week_for(configuration, week, day, anchor)
         require(not any(row['targets'] for row in week['assignments']), 'no-target claim differs')
-    from .report_reward_transition import read_document, load_transition, reward_for_day, reference_for
+    from .report_reward_transition import (
+        FORECAST_REWARD, read_document, load_transition, load_forecast_transition, reward_for_day, reference_for)
     from .report_runtime import validate_activation
     activation = validate_activation(read_document(Path(directory) / 'report-state/activation.json'))
     retained = load_transition(directory, activation)
+    forecast = load_forecast_transition(directory, activation, retained)
+    # A day without usable assignments pays no report bonus under either bonus
+    # policy. Without forecast points the retained vector is the unchanged
+    # ordinary V2 allocation. Forecast points are paid only by the split bonus.
+    reward = reward_for_day(activation, retained, day, forecast)
     require(all(activation[k] == configuration[k] for k in ('genesis_hash', 'mining_netuid', 'effective_day'))
-            and reward_for_day(activation, retained, day) == 'bonus-20'
-            and transition == reference_for(retained, day), 'no-bonus activation or transition differs')
+            and reward in ('bonus-20', FORECAST_REWARD)
+            and transition == reference_for(retained, day, forecast), 'no-bonus activation or transition differs')
+    require(not forecast_paid or reward == FORECAST_REWARD, 'forecast points require bonus-110-split-v1')
     return context
 
 
-def retain_no_bonus(directory, source_reference, configuration, *, reason, week=None, transition=None):
+def _forecast_vector(directory, source, proof):
+    """Replay the forecast-only allocation from the points frozen in the proof."""
+    import re
+    from .report_publication import checked_forecast_points, derive_forecast_only_vector
+    frozen = proof['forecast_points_milli']
+    require(type(frozen) is dict and frozen
+            and all(type(uid) is str and re.fullmatch(r'0|[1-9][0-9]{0,4}', uid) for uid in frozen),
+            'invalid frozen forecast points')
+    points = checked_forecast_points(FORECAST_REWARD_NAME, {int(uid): milli for uid, milli in frozen.items()})
+    return derive_forecast_only_vector(artifact(directory, source, 'agreed_score'), proof['submission'], points)
+
+
+def retain_no_bonus(directory, source_reference, configuration, *, reason, week=None, transition=None,
+                    forecast_points_milli=None, submission=None):
+    """Freeze a weekly day that has no usable report assignment.
+
+    ``forecast_points_milli`` (uid -> milli-points) with ``submission`` (the
+    ``allocation_inputs`` of this attempt) pays the forecast part of
+    ``bonus-110-split-v1`` on such a day. Both are frozen in the proof, so a
+    replay never asks a forecast source again. With no points the proof and
+    the vector are exactly what they were before the forecast lane existed.
+    """
     bind_template(directory, configuration, persist=True)
     source = verify(directory, source_reference)
-    context = _proof_context(directory, source, configuration, reason, week, transition)
+    from .report_publication import checked_forecast_points
+    points = (checked_forecast_points(FORECAST_REWARD_NAME, forecast_points_milli)
+              if forecast_points_milli is not None else {})
+    context = _proof_context(directory, source, configuration, reason, week, transition,
+                             forecast_paid=bool(points))
     request = Path(directory) / 'report-state' / f'day-{source["day"]}.request.json'
     require(not request.exists() and not request.is_symlink(),
             'frozen report request cannot become no-bonus fallback')
     proof = dict(schema=NO_BONUS, source=source_reference, configuration=configuration,
                  configuration_sha256=semantic_digest(configuration), reason=reason,
                  week=week, reward_transition=transition)
+    vector = {int(k): v for k, v in source['publishable_weights_u16'].items()}
+    if points:
+        require(submission is not None, 'forecast points need the allocation inputs')
+        proof['forecast_points_milli'] = {str(uid): milli for uid, milli in points.items()}
+        proof['submission'] = submission
+        vector = _forecast_vector(directory, source, proof)
     ref = retain(directory, fixture=artifact(directory, source, 'fixture'),
                  agreed_text=encoded(artifact(directory, source, 'agreed_score')).decode(),
-                 vector={int(k): v for k, v in source['publishable_weights_u16'].items()},
+                 vector=vector,
                  context={**context, 'report_no_bonus': proof}, canonical_day=False)
     verify_no_bonus(directory, ref)
     marker = dict(schema=MARKER, day=source['day'], source=source_reference, reference=ref)
@@ -111,19 +149,36 @@ def verify_no_bonus(directory, reference):
     proof = context.get('report_no_bonus')
     if proof is None:
         return None
-    require(type(proof) is dict and set(proof) == {'schema', 'source', 'configuration',
-            'configuration_sha256', 'reason', 'week', 'reward_transition'} and proof['schema'] == NO_BONUS,
-            'invalid no-bonus evidence')
+    forecast_paid = type(proof) is dict and 'forecast_points_milli' in proof
+    require(type(proof) is dict and set(proof) == ({'schema', 'source', 'configuration',
+            'configuration_sha256', 'reason', 'week', 'reward_transition'}
+            | ({'forecast_points_milli', 'submission'} if forecast_paid else set()))
+            and proof['schema'] == NO_BONUS, 'invalid no-bonus evidence')
     configuration = authority(directory)
     require(proof['configuration'] == configuration
             and proof['configuration_sha256'] == semantic_digest(configuration), 'no-bonus authority differs')
     source = verify(directory, proof['source'])
-    raw = _proof_context(directory, source, configuration, proof['reason'], proof['week'], proof['reward_transition'])
+    raw = _proof_context(directory, source, configuration, proof['reason'], proof['week'], proof['reward_transition'],
+                         forecast_paid=forecast_paid)
+    expected = {k: v for k, v in source.items() if k != 'artifacts'}
+    if forecast_paid:
+        # The only permitted change to the raw result is the replayed forecast part.
+        vector = _forecast_vector(directory, source, proof)
+        expected['publishable_weights_u16'] = {str(k): v for k, v in vector.items()}
+        expected['changed_uids'] = sorted(
+            uid for uid in set(map(int, source['engine_weights_u16'])) | set(vector)
+            if int(source['engine_weights_u16'].get(str(uid), 0)) != vector.get(uid, 0))
     require(context == {**raw, 'report_no_bonus': proof}
-            and {k: v for k, v in manifest.items() if k != 'artifacts'} == {k: v for k, v in source.items() if k != 'artifacts'}
+            and {k: v for k, v in manifest.items() if k != 'artifacts'} == expected
             and all(manifest['artifacts'][k] == source['artifacts'][k] for k in ('fixture', 'agreed_score')),
             'no-bonus calculation changed raw financial result')
     return proof
+
+
+def no_bonus_vector(directory, reference):
+    """The frozen vector of a no-bonus day (ordinary, or with the forecast part)."""
+    require(verify_no_bonus(directory, reference) is not None, 'not a no-bonus calculation')
+    return {int(k): v for k, v in verify(directory, reference)['publishable_weights_u16'].items()}
 
 
 def validate_no_bonus_marker(directory, marker):

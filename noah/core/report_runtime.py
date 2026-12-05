@@ -9,7 +9,7 @@ import tempfile
 from ..chain.ss58 import public_key_of
 from .calculation_record import artifact, durable_write, encoded, verify
 from .report_publication import (
-    ReportPublicationRefused, allocation_inputs, replay_package, require,
+    FORECAST_REWARD, ReportPublicationRefused, allocation_inputs, replay_package, require,
     retain_report, run_worker, semantic_digest, validate_result, verify_report,
 )
 
@@ -117,10 +117,13 @@ def policy_for_day(policy, day, anchor):
 
 
 def configure(adapter, settings):
+    if hasattr(adapter, "_forecast_round_publication"):
+        del adapter._forecast_round_publication
     adapter.report_gate_enabled = False
     adapter.weekly_assignments = False
     adapter.late_joiner_publish = False
     adapter.late_joiner_scoring = False
+    adapter.forecast_lane_enabled = False
     if not getattr(settings, "report_gate_enabled", False):
         return
     require(settings.publish_mode == "direct", "report enforcement requires direct publication")
@@ -133,7 +136,18 @@ def configure(adapter, settings):
     require(policy["genesis_hash"] == adapter.runner_chain.genesis_hash().removeprefix("0x")
             and policy["mining_netuid"] == adapter.netuid, "report policy network differs")
     adapter.report_reward = getattr(settings, "report_reward", "gate")
-    require(adapter.report_reward in ("gate", "bonus-20"), "unsupported report reward")
+    require(adapter.report_reward in ("gate", "bonus-20", FORECAST_REWARD), "unsupported report reward")
+    # The split bonus is defined on V2 maturity/debt state; Legacy has neither.
+    require(adapter.report_reward != FORECAST_REWARD
+            or settings.scoring_mode in ("points-204040-v5", "points-204040-v6"),
+            "bonus-110-split-v1 requires V2 points scoring")
+    if getattr(settings, "forecast_lane_enabled", False) is True:
+        # Imported only when the lane is switched on: the forecast modules are
+        # private and a source copy without them must still run with the lane off.
+        from .forecast_runtime import configure as configure_forecast
+        configure_forecast(adapter, settings)
+        from .forecast_cycle_runtime import configure as configure_forecast_cycle
+        configure_forecast_cycle(adapter, settings)
     adapter.report_gate_policy_path = settings.report_gate_policy
     adapter.report_source_handoff = getattr(settings, "report_source_handoff", None)
     adapter.report_source_handoff_sha256 = getattr(settings, "report_source_handoff_sha256", None)
@@ -145,12 +159,16 @@ def configure(adapter, settings):
     adapter.weekly_assignments = weekly
     adapter.weekly_assignment_signing_key_file = getattr(settings, "weekly_assignment_signing_key_file", None)
     if weekly:
-        require(settings.scoring_mode in ("points-204040-v5", "points-204040-v6") and adapter.report_reward == "bonus-20",
+        require(settings.scoring_mode in ("points-204040-v5", "points-204040-v6")
+                and adapter.report_reward in ("bonus-20", FORECAST_REWARD),
                 "weekly assignments require V2 bonus-20")
         from .weekly_runtime import bind_template, signing_pair
         bind_template(adapter._submitted_record_dir, policy)
         if adapter.weekly_assignment_signing_key_file:
             signing_pair(adapter.weekly_assignment_signing_key_file, policy["assignment_signer_public_key"])
+        if getattr(settings, "forecast_publish_rounds", False) is True:
+            from .forecast_round_publisher import configure as configure_forecast_publisher
+            configure_forecast_publisher(adapter, policy)
         adapter.late_joiner_publish = getattr(settings, "late_joiner_publish", False) is True
         adapter.late_joiner_scoring = getattr(settings, "late_joiner_scoring", False) is True
 
@@ -366,7 +384,8 @@ def bind_activation(adapter, configuration, *, persist):
     validate_activation(activation)
     require(activation["genesis_hash"] == adapter.runner_chain.genesis_hash().removeprefix("0x")
             and activation["mining_netuid"] == adapter.netuid, "report activation network differs")
-    from .report_reward_transition import read_document, configured_transition, digest
+    from .report_reward_transition import (
+        read_document, configured_transition, digest, load_forecast_transition)
     path = Path(adapter._submitted_record_dir) / "report-state" / "activation.json"
     require(not path.is_symlink() and not path.parent.is_symlink(), "report activation link refused")
     if path.exists():
@@ -388,7 +407,11 @@ def bind_activation(adapter, configuration, *, persist):
                                        getattr(adapter, "report_reward", "gate"))
     if transition is not None and hasattr(adapter, "day_anchor_ts"):
         require(adapter.day_anchor_ts == transition["day_anchor_ts"], "report transition calendar differs")
-    binding = None if transition is None else digest(transition)
+    forecast = load_forecast_transition(adapter._submitted_record_dir, activation, transition)
+    if forecast is not None and hasattr(adapter, "day_anchor_ts"):
+        require(adapter.day_anchor_ts == forecast["day_anchor_ts"], "report transition calendar differs")
+    # The forecast boundary binds the /1 digest, so its digest covers the chain.
+    binding = digest(forecast) if forecast is not None else None if transition is None else digest(transition)
     require(getattr(adapter, "_report_transition_digest", binding) == binding,
             "report reward transition changed during execution")
     require(getattr(adapter, "_report_activation", activation) == activation,
@@ -397,6 +420,7 @@ def bind_activation(adapter, configuration, *, persist):
         durable_write(path, encoded(activation))
     adapter._report_transition_digest = binding
     adapter._report_reward_transition = transition
+    adapter._report_forecast_transition = forecast
     adapter._report_activation = activation
     return activation
 
@@ -406,7 +430,7 @@ def validate_activation(value):
     require(type(value) is dict and set(value) == ({
         "schema", "genesis_hash", "mining_netuid", "effective_day"}
         | ({"reward"} if "reward" in value else set()))
-            and value.get("reward", "gate") in ("gate", "bonus-20")
+            and value.get("reward", "gate") in ("gate", "bonus-20", FORECAST_REWARD)
             and value["schema"] == "noah-report-activation/1", "invalid report activation schema")
     require(type(value["genesis_hash"]) is str and SHA.fullmatch(value["genesis_hash"])
             and type(value["mining_netuid"]) is int and 1 <= value["mining_netuid"] <= 65535
@@ -417,12 +441,66 @@ def validate_activation(value):
 
 def selected_reward(adapter, day):
     from .report_reward_transition import reward_for_day
-    return reward_for_day(adapter._report_activation, adapter._report_reward_transition, day)
+    return reward_for_day(adapter._report_activation, adapter._report_reward_transition, day,
+                          getattr(adapter, "_report_forecast_transition", None))
 
 
 def transition_reference(adapter, day):
     from .report_reward_transition import reference_for
-    return reference_for(adapter._report_reward_transition, day)
+    return reference_for(adapter._report_reward_transition, day,
+                         getattr(adapter, "_report_forecast_transition", None))
+
+
+def run_forecast_cycle(adapter, report=None):
+    """Opt-in forecast collection step for the validator loop. Never raises.
+
+    A complete no-op unless ``NOAH_FORECAST_LANE_ENABLED`` is true, which needs
+    ``NOAH_REPORT_REWARD=bonus-110-split-v1``. With the lane on it only starts
+    (or leaves running) a separate read-only process and returns at once. A
+    failure here is reported and dropped: it never stops or delays ordinary
+    publication or report scoring, and forecast points stay fail-closed.
+    """
+    if getattr(adapter, "forecast_lane_enabled", False) is not True:
+        return None
+    if hasattr(adapter, "_forecast_round_publication"):
+        try:
+            from .forecast_round_publisher import tick as publish_round
+            publish_round(adapter)
+        except Exception as error:
+            from ..diagnostics import write as diagnostic
+            try:
+                diagnostic(f"[forecast] round document not published ({type(error).__name__})", severity="error")
+            except Exception:
+                pass
+    try:
+        from .forecast_cycle_runtime import tick
+        return tick(adapter)
+    except Exception as error:
+        if report is not None:
+            try:
+                report(f"[forecast] collection cycle was not started: {type(error).__name__}")
+            except Exception:
+                pass
+        return None
+
+
+def forecast_points_for(adapter, day):
+    """Input boundary for forecast scores; ``None`` unless the lane is on.
+
+    Asked only on ``bonus-110-split-v1`` days and only when
+    ``NOAH_FORECAST_LANE_ENABLED`` is true (``adapter.forecast_lane_enabled``).
+    ``configure`` then attaches
+    ``adapter.forecast_points_provider(day) -> Mapping[int, int] | None``
+    (uid -> integer milli-points, 0..100_000) from ``forecast_runtime``.
+    With the lane off, or with no verified score, every forecast part is zero
+    and the day pays the report part alone.
+    """
+    if getattr(adapter, "forecast_lane_enabled", False) is not True:
+        return None
+    if selected_reward(adapter, day) != FORECAST_REWARD:
+        return None
+    provider = getattr(adapter, "forecast_points_provider", None)
+    return None if provider is None else provider(day)
 
 
 def _verify_weekly_selection(configuration, resolution, request):
@@ -660,7 +738,8 @@ def prepare_daily(adapter, vector):
     assignments = None
     adapter._report_source_handoff_reference = None
     if configuration.get("schema") == "noah.weekly-assignment-template/2":
-        from .weekly_runtime import bind_template, marker_path, validate_no_bonus_marker, retain_no_bonus
+        from .weekly_runtime import (
+            bind_template, marker_path, no_bonus_vector, validate_no_bonus_marker, retain_no_bonus)
         from .report_reward_transition import read_document
         bind_template(root, configuration, persist=True)
         marker = marker_path(root, manifest["day"])
@@ -671,7 +750,9 @@ def prepare_daily(adapter, vector):
             require({str(k): v for k, v in vector.items()} == manifest["publishable_weights_u16"],
                     "frozen no-bonus source or vector differs; preserve original attempt")
             adapter._calculation_reference = saved["reference"]
-            return vector
+            # Frozen on the first attempt: the ordinary vector, or that vector
+            # with the forecast part. A retry never asks the forecast source again.
+            return no_bonus_vector(root, saved["reference"])
         try:
             week = _retained_week(root, manifest["day"], adapter.day_anchor_ts, configuration)
         except (OSError, ValueError, ReportPublicationRefused):
@@ -683,10 +764,16 @@ def prepare_daily(adapter, vector):
                 getattr(adapter, "late_joiner_scoring", False) is True, request)
         if week is None or not any(row["targets"] for row in assignments):
             require({str(k): v for k, v in vector.items()} == manifest["publishable_weights_u16"], "no-bonus raw vector differs")
+            # No report can be assigned, so no report part is paid. The forecast
+            # part of bonus-110-split-v1 does not depend on reports and is still
+            # paid when verified forecast points exist for this day.
+            points = forecast_points_for(adapter, manifest["day"])
             adapter._calculation_reference = retain_no_bonus(root, source, configuration,
                 reason="assignment_unavailable" if week is None else "no_assigned_targets", week=week,
-                transition=transition_reference(adapter, manifest["day"]))
-            return vector
+                transition=transition_reference(adapter, manifest["day"]),
+                forecast_points_milli=points or None,
+                submission=allocation_inputs(adapter, attempt_height) if points else None)
+            return no_bonus_vector(root, adapter._calculation_reference)
         policy, selection = select_weekly(
             configuration, week, endpoints, manifest["day"], adapter.day_anchor_ts, supplements=supplements)
     else:
@@ -739,7 +826,8 @@ def prepare_daily(adapter, vector):
                                allocation_inputs(adapter, attempt_height), selection=selection,
                                reward=selected_reward(adapter, manifest["day"]),
                                reward_transition=transition_reference(adapter, manifest["day"]),
-                               source_handoff=adapter._report_source_handoff_reference)
+                               source_handoff=adapter._report_source_handoff_reference,
+                               forecast_points_milli=forecast_points_for(adapter, manifest["day"]))
     adapter._calculation_reference = ref
     return gated
 
@@ -782,6 +870,8 @@ def starter_input(adapter, source_reference, raw):
                     "report-enabled starter source lacks report proof")
         return raw
     require(enabled(adapter), "new starter allocation cannot silently discard report policy")
+    require(proof.get("reward", "gate") in ("gate", "bonus-20"),
+            "starter allocation does not support this report reward")
     request = proof["request"]
     result = replay_package(adapter._submitted_record_dir, proof["package"], request)
     excluded = validate_result(result, request, proof["package"]["sha256"])
@@ -829,7 +919,7 @@ def check_before_send(adapter, reference, vector, *, refresh=None):
         bind_activation(adapter, configuration, persist=True)
         bind_template(root, configuration)
         require(proof["configuration"] == configuration
-                and selected_reward(adapter, manifest["day"]) == "bonus-20"
+                and selected_reward(adapter, manifest["day"]) in ("bonus-20", FORECAST_REWARD)
                 and proof["reward_transition"] == transition_reference(adapter, manifest["day"])
                 and manifest["publishable_weights_u16"] == {str(k): v for k, v in vector.items()},
                 "no-bonus send differs from frozen policy or allocation")

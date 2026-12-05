@@ -72,6 +72,11 @@ KEYS = (
     "NOAH_REPORT_GATE_ENABLED",
     "NOAH_REPORT_GATE_POLICY",
     "NOAH_REPORT_REWARD",
+    "NOAH_FORECAST_LANE_ENABLED",
+    "NOAH_FORECAST_PUBLISH_ROUNDS",
+    "NOAH_FORECAST_ROUND_SIGNER",
+    "NOAH_FORECAST_ROUND_DOCUMENTS",
+    "NOAH_FORECAST_ARCHIVE_ENDPOINT_FILE",
     "NOAH_REPORT_SOURCE_HANDOFF",
     "NOAH_REPORT_SOURCE_HANDOFF_SHA256",
     "NOAH_WEEKLY_ASSIGNMENTS",
@@ -456,6 +461,11 @@ class Settings:
     weekly_assignment_signing_key_file: Optional[str] = None
     late_joiner_publish: bool = False
     late_joiner_scoring: bool = False
+    forecast_lane_enabled: bool = False
+    forecast_publish_rounds: bool = False
+    forecast_round_signer: Optional[str] = None
+    forecast_round_documents: Optional[str] = None
+    forecast_archive_endpoint_file: Optional[str] = None
     burn_allocation_bps: int = 0
 
     def __repr__(self):
@@ -504,11 +514,54 @@ class Settings:
             {"NOAH_REPORT_GATE_ENABLED": mapping.get("NOAH_REPORT_GATE_ENABLED", "false")},
             "NOAH_REPORT_GATE_ENABLED",
         )
-        report_reward = _one_of_or_default(mapping, "NOAH_REPORT_REWARD", ("gate", "bonus-20"), "gate")
+        report_reward = _one_of_or_default(
+            mapping, "NOAH_REPORT_REWARD", ("gate", "bonus-20", "bonus-110-split-v1"), "gate")
+        # Off unless the line says true. On, it only lets a bonus-110-split-v1
+        # day read verified forecast points; it selects no reward by itself.
+        forecast_lane_enabled = _flag(
+            {"NOAH_FORECAST_LANE_ENABLED": mapping.get("NOAH_FORECAST_LANE_ENABLED", "false")},
+            "NOAH_FORECAST_LANE_ENABLED",
+        )
+        if forecast_lane_enabled and report_reward != "bonus-110-split-v1":
+            raise BadSetting(
+                "NOAH_FORECAST_LANE_ENABLED is true, and it needs NOAH_REPORT_REWARD=bonus-110-split-v1. "
+                "No other reward pays forecast points.")
+        # Used only by the forecast collection cycle. The signer is a public
+        # key for verification; this validator holds no round-signing key.
+        forecast_round_signer = mapping.get("NOAH_FORECAST_ROUND_SIGNER", "").strip() or None
+        forecast_round_documents = mapping.get("NOAH_FORECAST_ROUND_DOCUMENTS", "").strip() or None
+        forecast_archive_endpoint_file = mapping.get("NOAH_FORECAST_ARCHIVE_ENDPOINT_FILE", "").strip() or None
+        for name, value in (("NOAH_FORECAST_ROUND_SIGNER", forecast_round_signer),
+                            ("NOAH_FORECAST_ROUND_DOCUMENTS", forecast_round_documents),
+                            ("NOAH_FORECAST_ARCHIVE_ENDPOINT_FILE", forecast_archive_endpoint_file)):
+            if value is not None and not forecast_lane_enabled:
+                raise BadSetting(f"{name} is set, and it needs NOAH_FORECAST_LANE_ENABLED=true. "
+                                 "It has no effect with the forecast lane off, so it is refused.")
+        if forecast_round_signer is not None and re.fullmatch(r"[0-9a-f]{64}", forecast_round_signer) is None:
+            raise BadSetting("NOAH_FORECAST_ROUND_SIGNER must be a public key written as 64 lowercase "
+                             "hexadecimal characters. It is used only to verify round documents.")
+        if (forecast_round_signer is None) != (forecast_round_documents is None):
+            raise BadSetting("NOAH_FORECAST_ROUND_SIGNER and NOAH_FORECAST_ROUND_DOCUMENTS must be set "
+                             "together: the directory is where signed round documents arrive and the "
+                             "key is what they are verified against.")
+        for name, value in (("NOAH_FORECAST_ROUND_DOCUMENTS", forecast_round_documents),
+                            ("NOAH_FORECAST_ARCHIVE_ENDPOINT_FILE", forecast_archive_endpoint_file)):
+            if value is not None and not os.path.isabs(value):
+                raise BadSetting(f"{name} must be an absolute path.")
         weekly_assignments = _flag(
             {"NOAH_WEEKLY_ASSIGNMENTS": mapping.get("NOAH_WEEKLY_ASSIGNMENTS", "false")},
             "NOAH_WEEKLY_ASSIGNMENTS",
         )
+        forecast_publish_rounds = _flag(
+            {"NOAH_FORECAST_PUBLISH_ROUNDS": mapping.get("NOAH_FORECAST_PUBLISH_ROUNDS", "false")},
+            "NOAH_FORECAST_PUBLISH_ROUNDS",
+        )
+        assignment_key = mapping.get("NOAH_WEEKLY_ASSIGNMENT_SIGNING_KEY_FILE", "").strip()
+        if forecast_publish_rounds and (not forecast_lane_enabled or not weekly_assignments
+                or not report_gate_enabled or not Path(assignment_key).is_absolute()
+                or forecast_round_signer is not None):
+            raise BadSetting("forecast round publication needs the forecast lane, weekly assignment signing, "
+                             "and no external forecast signer or inbox")
         late_base = weekly_assignments and report_gate_enabled
         late_joiner_publish = late_base and _flag(
             {"NOAH_LATE_JOINER_PUBLISH": mapping.get("NOAH_LATE_JOINER_PUBLISH", "false")},
@@ -615,9 +668,14 @@ class Settings:
             report_source_handoff=report_source_handoff,
             report_source_handoff_sha256=report_source_handoff_sha256,
             weekly_assignments=weekly_assignments,
-            weekly_assignment_signing_key_file=(mapping.get("NOAH_WEEKLY_ASSIGNMENT_SIGNING_KEY_FILE", "").strip() or None) if weekly_assignments and report_gate_enabled else None,
+            weekly_assignment_signing_key_file=(assignment_key or None) if weekly_assignments and report_gate_enabled else None,
             late_joiner_publish=late_joiner_publish,
             late_joiner_scoring=late_joiner_scoring,
+            forecast_lane_enabled=forecast_lane_enabled,
+            forecast_publish_rounds=forecast_publish_rounds,
+            forecast_round_signer=forecast_round_signer,
+            forecast_round_documents=forecast_round_documents,
+            forecast_archive_endpoint_file=forecast_archive_endpoint_file,
             burn_allocation_bps=burn_allocation_bps,
             scoring_mode=scoring_mode,
             starter_entry_snapshot=mapping.get("NOAH_STARTER_ENTRY_SNAPSHOT", "").strip() or None,
