@@ -17,6 +17,21 @@ LANE = dict(COMPLETE, NOAH_FORECAST_LANE_ENABLED="true", NOAH_REPORT_REWARD="bon
 SECRET = "wss://node.invalid/access-key"
 
 
+def test_validator_score_directory_stays_under_configured_root(tmp_path, monkeypatch):
+    from neurons.validator import _submitted_record_dir
+
+    root = tmp_path / "validator"
+    root.mkdir()
+    monkeypatch.setenv("NOAH_RUNTIME_ROOT", str(root))
+    assert _submitted_record_dir() == root.resolve() / "ticket-16" / "scores"
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (root / "ticket-16").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(SettingsError, match="inside NOAH_RUNTIME_ROOT"):
+        _submitted_record_dir()
+
+
 class Child:
     def __init__(self):
         self.code, self.killed = None, False

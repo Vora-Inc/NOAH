@@ -98,7 +98,11 @@ def _submitted_record_dir():
     """Resolve the directory for per-day submitted-vector evidence."""
     override = os.environ.get("NOAH_RUNTIME_ROOT", "").strip()
     if override:
-        return Path(override) / "ticket-16" / "scores"
+        root = os.path.realpath(override)
+        path = os.path.realpath(os.path.join(root, "ticket-16", "scores"))
+        if not path.startswith(root.rstrip(os.sep) + os.sep):
+            raise SettingsError("validator score directory must stay inside NOAH_RUNTIME_ROOT")
+        return Path(path)
     return Path(__file__).resolve().parents[3].parent.parent / "runtime" / "ticket-16" / "scores"
 
 
