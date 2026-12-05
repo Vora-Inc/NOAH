@@ -1,0 +1,41 @@
+{
+  "provenance": {
+    "source": "docs/reviews/effective-burn-default-20261120/testnet-context/metadata483.json",
+    "source_sha256": "34419011c7cf064419377ff512c244a6484920c4f886922742745a1d75b115b1",
+    "runtime_spec_version": 483,
+    "note": "Storage entries copied unchanged from the recorded runtime-483 metadata. Offline test input only."
+  },
+  "layout": {
+    "NetworksAdded": {
+      "modifier": "Default",
+      "hashers": [
+        "Identity"
+      ],
+      "fallback": "0x00"
+    },
+    "MinerBurned": {
+      "modifier": "Default",
+      "hashers": [
+        "Identity"
+      ],
+      "fallback": "0x00000000000000000000000000000000"
+    },
+    "SubnetEmissionEnabled": {
+      "modifier": "Default",
+      "hashers": [
+        "Identity"
+      ],
+      "fallback": "0x01"
+    },
+    "EmissionBarRank": {
+      "modifier": "Default",
+      "hashers": null,
+      "fallback": "0x2000"
+    },
+    "EmissionGateExponent": {
+      "modifier": "Default",
+      "hashers": null,
+      "fallback": "0x00000000000000000300000000000000"
+    }
+  }
+}

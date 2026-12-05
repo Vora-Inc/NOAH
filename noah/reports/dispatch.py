@@ -35,7 +35,7 @@ def validator_main(argv=None):
         print("  status   Read saved loop state (--state FILE); no RPC")
         print("  score    Twin-check a fixture offline (--fixture FILE); no publication")
         print("  report-handoff  Prepare exact frozen-request producer handoff offline; never install")
-        print("  reports  resolve-day, verify-resolution, collect, verify, adjudicate, adjudicate-verify, publish-week, export-public, status, watch, history, score-preview")
+        print("  reports  resolve-day, verify-resolution, collect, verify, adjudicate, adjudicate-verify, publish-week, export-public, export-forecast-public, status, watch, history, score-preview")
         return 0
     command = args.pop(0)
     if command == "report-handoff":

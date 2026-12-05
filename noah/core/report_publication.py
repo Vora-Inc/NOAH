@@ -107,7 +107,7 @@ def worker_timeout(action, arguments):
     This selects time, not proof authority. The isolated worker still performs
     all normal request, package, raw replay and economic verification.
     """
-    if action == "assignment-week":
+    if action in ("assignment-week", "forecast-round"):
         return 120
     if action == "assignment-day":
         return 270
@@ -141,7 +141,7 @@ def worker_timeout(action, arguments):
 
 def run_worker(action, *arguments):
     """Fixed CLI, isolated imports, bounded response; never echo provider secrets."""
-    require(action in ("adjudicate", "adjudicate-verify", "resolve-day", "assignment-week", "assignment-day"),
+    require(action in ("adjudicate", "adjudicate-verify", "resolve-day", "assignment-week", "assignment-day", "forecast-round"),
             "unsupported report worker action")
     limit = MAX_ADJUDICATION_OUTPUT if action in ("adjudicate", "adjudicate-verify") else MAX_WORKER_OUTPUT
     timeout = worker_timeout(action, arguments)
@@ -264,12 +264,22 @@ def allocation_inputs(adapter, height):
     }
 
 
-def derive_vector(score, request, result, package_sha, submission, *, reward="gate"):
-    """Filter raw pay amounts, then run the unchanged rescale/keeper/turnover."""
-    excluded = validate_result(result, request, package_sha)
-    require(reward in ("gate", "bonus-20"), "unsupported report reward")
-    from ..reports.assignments import earns_reporting_bonus
-    awarded = {r["uid"] for r in result["scored_decisions"] if earns_reporting_bonus(r, request)}
+FORECAST_REWARD = "bonus-110-split-v1"
+
+
+def checked_forecast_points(reward, forecast_points_milli):
+    """Forecast scores are accepted only by the policy that pays them."""
+    from ..scoring.forecast_bonus import forecast_points
+    require(forecast_points_milli is None or reward == FORECAST_REWARD,
+            "forecast points require bonus-110-split-v1")
+    try:
+        return forecast_points(forecast_points_milli)
+    except ValueError as error:
+        raise ReportPublicationRefused(str(error)) from None
+
+
+def checked_submission(submission):
+    """The keeper/turnover facts captured by ``allocation_inputs``, shape-checked."""
     require(type(submission) is dict and set(submission) == {
         "live_uids", "owner_uids", "fixture_hotkeys", "chain_hotkeys"},
             "report submission context differs")
@@ -285,6 +295,66 @@ def derive_vector(score, request, result, package_sha, submission, *, reward="ga
                     and int(uid) <= 65535 and type(hotkey) is str,
                     "invalid report submission hotkey identity")
             public_key_of(hotkey)
+    return submission
+
+
+def derive_forecast_only_vector(score, submission, forecast_points_milli):
+    """``bonus-110-split-v1`` on a weekly day with no usable report assignment.
+
+    No report could be assigned, so no report part is paid to anyone. The
+    forecast part does not depend on the day's reports, so it is still paid:
+    to a scored, non-owner seat with an open door, under the same debt rule,
+    from the verified trailing-7-round points. A score for a UID that is not
+    a scored seat, or for an owner UID, is ignored. The result then goes
+    through the unchanged rescale, keeper and turnover steps.
+    """
+    points = checked_forecast_points(FORECAST_REWARD, forecast_points_milli)
+    checked_submission(submission)
+    from ..scoring.forecast_bonus import split_bonus_pay
+    amounts = {}
+    for row in score["miners"]:
+        uid = row.get("uid")
+        if uid is None:
+            continue
+        require(type(uid) is int and 0 <= uid <= 65535 and uid not in amounts,
+                "forecast roster differs from raw calculation")
+        require(submission["fixture_hotkeys"].get(str(uid)) is not None,
+                "forecast seat lacks a retained hotkey")
+        owner = uid in submission["owner_uids"]
+        try:
+            amounts[uid] = split_bonus_pay(
+                row, report_awarded=False, forecast_awarded=uid in points and not owner,
+                forecast_points_milli=points.get(uid, 0))
+        except ValueError as error:
+            raise ReportPublicationRefused(str(error)) from None
+    decision = decide(scored=weights_u16(amounts), live_uids=submission["live_uids"],
+                      owner_uids=submission["owner_uids"])
+    vector = publishable_vector(
+        scored=decision.vector, live_uids=submission["live_uids"],
+        owner_uids=submission["owner_uids"],
+        fixture_hotkeys={int(k): v for k, v in submission["fixture_hotkeys"].items()},
+        chain_hotkeys={int(k): v for k, v in submission["chain_hotkeys"].items()},
+    )
+    return vector if any(vector.values()) else {}
+
+
+def derive_vector(score, request, result, package_sha, submission, *, reward="gate",
+                  forecast_points_milli=None):
+    """Filter raw pay amounts, then run the unchanged rescale/keeper/turnover.
+
+    ``forecast_points_milli`` (uid -> integer milli-points, 0..100_000) is used
+    only by ``bonus-110-split-v1``; ``None`` means no forecast scores, so every
+    forecast part is zero. A score for a UID outside the scored roster, or for
+    an owner UID, is ignored and cannot change any other miner's amount.
+    """
+    excluded = validate_result(result, request, package_sha)
+    require(reward in ("gate", "bonus-20", FORECAST_REWARD), "unsupported report reward")
+    points = checked_forecast_points(reward, forecast_points_milli)
+    from ..reports.assignments import earns_forecast_bonus, earns_reporting_bonus
+    awarded = {r["uid"] for r in result["scored_decisions"] if earns_reporting_bonus(r, request)}
+    seated = ({r["uid"] for r in result["scored_decisions"] if earns_forecast_bonus(r, request)}
+              if reward == FORECAST_REWARD else set())
+    checked_submission(submission)
     seats = {row["uid"]: row for row in request["scored_seats"]}
     amounts = {}
     for row in score["miners"]:
@@ -301,6 +371,16 @@ def derive_vector(score, request, result, package_sha, submission, *, reward="ga
         if reward == "bonus-20":
             from ..scoring.reporting_bonus import bonus_pay
             amounts[uid] = bonus_pay(row, uid in awarded and uid not in submission["owner_uids"])
+        elif reward == FORECAST_REWARD:
+            from ..scoring.forecast_bonus import split_bonus_pay
+            owner = uid in submission["owner_uids"]
+            try:
+                amounts[uid] = split_bonus_pay(
+                    row, report_awarded=uid in awarded and not owner,
+                    forecast_awarded=uid in seated and not owner,
+                    forecast_points_milli=points.get(uid, 0))
+            except ValueError as error:
+                raise ReportPublicationRefused(str(error)) from None
         else:
             amounts[uid] = 0 if uid in excluded else int(amount)
     require(set(amounts) == set(seats), "report roster does not cover raw calculation")
@@ -333,7 +413,7 @@ def validate_source_request(source, context, request):
                 "report request Ark identity differs from financial source")
 
 
-def retain_report(directory, source_reference, request, package, submission, *, replay=None, selection=None, reward="gate", reward_transition=None, source_handoff=None):
+def retain_report(directory, source_reference, request, package, submission, *, replay=None, selection=None, reward="gate", reward_transition=None, source_handoff=None, forecast_points_milli=None):
     source = verify(directory, source_reference)
     context = artifact(directory, source, "context")
     require("report_gate" not in context and "report_no_bonus" not in context and "starter_overlay" not in context,
@@ -345,10 +425,15 @@ def retain_report(directory, source_reference, request, package, submission, *, 
             "report request does not reference the raw calculation")
     validate_source_request(source, context, request)
     result = (replay or replay_package)(directory, package, request)
-    vector = derive_vector(score, request, result, package["sha256"], submission, reward=reward)
+    points = checked_forecast_points(reward, forecast_points_milli)
+    vector = derive_vector(score, request, result, package["sha256"], submission, reward=reward,
+                           forecast_points_milli=points if reward == FORECAST_REWARD else None)
     proof = {"schema": SCHEMA, "source": source_reference, "request": request,
              "package": package, "result_sha256": semantic_digest(result),
              "submission": submission}
+    if points:
+        # Frozen with the proof so offline replay never asks a forecast source again.
+        proof["forecast_points_milli"] = {str(uid): milli for uid, milli in points.items()}
     if source_handoff is not None:
         proof["source_handoff"] = source_handoff
         from .report_source_handoff import verify_proof
@@ -394,8 +479,16 @@ def verify_report(directory, reference, *, replay=None):
             | ({"selection"} if "selection" in proof else set())
             | ({"reward"} if "reward" in proof else set())
             | ({"reward_transition"} if "reward_transition" in proof else set())
-            | ({"source_handoff"} if "source_handoff" in proof else set()))
+            | ({"source_handoff"} if "source_handoff" in proof else set())
+            | ({"forecast_points_milli"} if "forecast_points_milli" in proof else set()))
             and proof["schema"] == SCHEMA, "invalid report publication proof")
+    points = None
+    if "forecast_points_milli" in proof:
+        frozen = proof["forecast_points_milli"]
+        require(proof.get("reward") == FORECAST_REWARD and type(frozen) is dict and frozen
+                and all(type(uid) is str and re.fullmatch(r"0|[1-9][0-9]{0,4}", uid) for uid in frozen),
+                "invalid frozen forecast points")
+        points = checked_forecast_points(FORECAST_REWARD, {int(uid): milli for uid, milli in frozen.items()})
     source = verify(directory, proof["source"])
     source_context = artifact(directory, source, "context")
     require("report_gate" not in source_context and "report_no_bonus" not in source_context and "starter_overlay" not in source_context,
@@ -421,7 +514,8 @@ def verify_report(directory, reference, *, replay=None):
             and request["mining_netuid"] == source["netuid"], "report raw source binding differs")
     result = (replay or replay_package)(directory, proof["package"], request)
     vector = derive_vector(artifact(directory, source, "agreed_score"), request, result,
-                           proof["package"]["sha256"], proof["submission"], reward=proof.get("reward", "gate"))
+                           proof["package"]["sha256"], proof["submission"], reward=proof.get("reward", "gate"),
+                           forecast_points_milli=points)
     expected = {
         **source,
         "artifacts": manifest["artifacts"],
@@ -446,6 +540,10 @@ def verify_starter_input(directory, source_reference, raw, *, replay=None):
                 "starter report exclusions lack report proof")
         return
     require(raw.get("schema") == "noah-starter-epoch-preview/5", "starter would bypass report exclusions")
+    # The starter pool is Legacy-only and knows gate exclusions or the bonus-20
+    # list. It must never read a split-bonus proof as if it were a gate.
+    require(proof.get("reward", "gate") in ("gate", "bonus-20"),
+            "starter allocation does not support this report reward")
     result = (replay or replay_package)(directory, proof["package"], proof["request"])
     excluded = validate_result(result, proof["request"], proof["package"]["sha256"])
     bonus = proof.get("reward") == "bonus-20"

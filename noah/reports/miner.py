@@ -1,7 +1,9 @@
 """One durable report, advanced by a command or a periodic scheduler tick.
 
-Only submit_tick can load a signer. Waiting, status and preparation do not.
-An uncertain send is reconciled by the original journal, never resent.
+Only submit_tick, and the opt-in forecast lane, can load a signer. Waiting,
+status and preparation do not. An uncertain send is reconciled by the original
+journal, never resent. Forecast rounds use forecast_submit_tick and do not
+read or write report journals.
 """
 
 from .common import ReportError, immutable_json, locked, read_json, state_directory
@@ -387,3 +389,31 @@ def preflight(config, *, chain=None, roster_block_hash=None, lookup_assignments=
     finally:
         if owned:
             chain.substrate.close()
+
+
+def forecast_submit_tick(
+    config,
+    forecast,
+    *,
+    authorized=False,
+    allow_mainnet=False,
+    chain=None,
+    signer_factory=None,
+    journal_dir=None,
+):
+    """One opt-in forecast phase. Report preparation and submit_tick ignore this.
+
+    The signer is the existing wallet_signer unless the caller passes
+    signer_factory. No new key type is introduced.
+    """
+    from .forecast_miner import forecast_tick
+
+    return forecast_tick(
+        config,
+        forecast,
+        authorized=authorized,
+        allow_mainnet=allow_mainnet,
+        chain=chain,
+        signer_factory=signer_factory,
+        journal_dir=journal_dir,
+    )
