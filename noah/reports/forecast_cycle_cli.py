@@ -10,12 +10,14 @@ The endpoint may carry an access key, so it is never an argument: it comes from
 the file named by ``--endpoint-file`` or from the ``NOAH_FORECAST_CYCLE_ENDPOINT``
 environment variable, and it is never printed.
 """
+from argparse import Namespace
 import os
 from pathlib import Path
 
 from . import forecast_cycle as cycle
 
 ENDPOINT_ENV = "NOAH_FORECAST_CYCLE_ENDPOINT"
+INVOCATION_ENV = "NOAH_FORECAST_CYCLE_INVOCATION"
 
 
 def add_arguments(parser):
@@ -74,3 +76,26 @@ def execute(args, *, connect=None, environ=None):
         close = getattr(substrate, 'close', None)
         if callable(close):
             close()
+
+
+def scheduled_invocation(environ):
+    """Decode the bounded validator handoff before opening any file or connection."""
+    from .adjudication_contract import _strict_json
+
+    raw = environ.get(INVOCATION_ENV, "").encode()
+    values = _strict_json(raw, 16_384, "forecast cycle invocation")
+    required = {"state", "netuid", "deadline_seconds", "endpoint_file", "documents", "signer"}
+    _refuse(type(values) is dict and values.keys() == required, "invalid invocation fields")
+    _refuse(type(values["state"]) is str and type(values["netuid"]) is int
+            and 1 <= values["netuid"] <= 65535, "invalid invocation state or subnet")
+    _refuse(all(values[key] is None or type(values[key]) is str
+                for key in ("endpoint_file", "documents", "signer")), "invalid invocation option")
+    return Namespace(**values)
+
+
+if __name__ == "__main__":
+    try:
+        execute(scheduled_invocation(os.environ))
+    except (OSError, ValueError):
+        # The validator records the exit. Do not print paths or RPC credentials.
+        raise SystemExit(1) from None

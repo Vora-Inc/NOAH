@@ -85,7 +85,12 @@ def forecast_journal_root(config, journal_dir=None) -> Path:
         root = Path(journal_dir)
     else:
         env = os.environ.get(JOURNAL_ENV)
-        root = Path(env) if env else Path(config.state_dir) / "forecast-journals"
+        if env:
+            from .common import configured_state_path
+
+            root = configured_state_path(config.state_dir, env)
+        else:
+            root = Path(config.state_dir) / "forecast-journals"
     reports = (Path(config.state_dir) / "reports").resolve()
     resolved = root.resolve()
     if resolved == reports or _is_relative_to(resolved, reports):

@@ -199,7 +199,13 @@ class CachedSource:
 # --- retained round documents ---------------------------------------------------------
 
 def document_path(directory, round_date) -> Path:
-    return Path(directory) / DOCUMENTS / f"{round_date}.json"
+    if type(round_date) is not str or _NAME.fullmatch(f"{round_date}.json") is None:
+        raise ForecastStateRefused("forecast state: round document date")
+    root = Path(directory).resolve()
+    folder = root / DOCUMENTS
+    if folder.resolve() != folder:
+        raise ForecastStateRefused("forecast state: aliased round document directory")
+    return folder / f"{round_date}.json"
 
 
 def document_dates(directory) -> list[str]:

@@ -1,4 +1,5 @@
 """The validator loop's forecast cycle hook: opt-in, non-blocking, isolated. No process is started."""
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -39,7 +40,7 @@ class Launcher:
 
 @pytest.fixture
 def adapter(tmp_path, monkeypatch):
-    monkeypatch.setattr(hook, "worker_python", lambda: "/opt/reports/bin/python")
+    monkeypatch.setattr(hook, "_installed_worker", lambda: "/opt/reports/bin/python")
     value = SimpleNamespace(forecast_lane_enabled=True, _submitted_record_dir=str(tmp_path), netuid=82,
                             runner_chain=SimpleNamespace(endpoints={"primary": SECRET, "second": "wss://other"}))
     hook.configure(value, SimpleNamespace(forecast_lane_enabled=True, forecast_round_signer=SIGNER,
@@ -89,17 +90,22 @@ def test_cycle_settings_need_the_lane_and_are_checked():
             Settings.from_mapping({**LANE, **bad})
 
 
-def test_tick_starts_one_read_only_child_and_never_waits(adapter):
+def test_tick_starts_one_read_only_child_and_never_waits(adapter, monkeypatch):
+    monkeypatch.setenv("LD_PRELOAD", "/tmp/not-for-worker.so")
+    monkeypatch.setenv("NOAH_WEEKLY_ASSIGNMENT_SIGNING_KEY_FILE", "/tmp/not-for-worker")
     launch, now = Launcher(), [1_000.0]
     assert hook.tick(adapter, clock=lambda: now[0], launch=launch) == "started"
     command, options, child = launch.started[0]
-    assert command[:6] == ["/opt/reports/bin/python", "-I", "-m", "noah.reports.cli", "validator", "forecast-cycle"]
-    assert command[6:] == ["--state", adapter._submitted_record_dir, "--netuid", "82",
-                           "--deadline-seconds", str(hook.CHILD_DEADLINE_SECONDS),
-                           "--documents", "/srv/rounds", "--signer", SIGNER]
+    assert command == ["/opt/reports/bin/python", "-I", "-m", "noah.reports.forecast_cycle_cli"]
+    assert json.loads(options["env"][hook.INVOCATION_ENV]) == {
+        "state": adapter._submitted_record_dir, "netuid": 82, "deadline_seconds": hook.CHILD_DEADLINE_SECONDS,
+        "documents": "/srv/rounds", "signer": SIGNER, "endpoint_file": None,
+    }
     # The endpoint may hold an access key: environment only, never an argument.
     assert SECRET not in " ".join(command) and options["env"][hook.ENDPOINT_ENV] == SECRET
     assert "PYTHONPATH" not in options["env"] and "PYTHONHOME" not in options["env"]
+    assert "LD_PRELOAD" not in options["env"]
+    assert "NOAH_WEEKLY_ASSIGNMENT_SIGNING_KEY_FILE" not in options["env"]
     assert options["stdin"] == options["stdout"] == options["stderr"] == subprocess.DEVNULL
     # No key file of any kind is handed over; the signer value is a public key.
     assert not any("key" in part.lower() for part in command)
@@ -147,9 +153,10 @@ def test_endpoint_file_and_missing_signer_shape_the_command(adapter):
     launch = Launcher()
     hook.tick(adapter, clock=lambda: 0.0, launch=launch)
     command, options, _ = launch.started[0]
-    assert command[-2:] == ["--endpoint-file", "/etc/noah/archive"]
-    assert "--signer" not in command and "--documents" not in command
-    assert hook.ENDPOINT_ENV not in options["env"]
+    invocation = json.loads(options["env"][hook.INVOCATION_ENV])
+    assert invocation["endpoint_file"] == "/etc/noah/archive"
+    assert invocation["signer"] is None and invocation["documents"] is None
+    assert "/etc/noah/archive" not in command and hook.ENDPOINT_ENV not in options["env"]
 
 
 def test_a_failing_hook_is_reported_and_never_reaches_the_loop(adapter, monkeypatch):

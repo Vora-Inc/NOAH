@@ -428,7 +428,10 @@ noah-miner report --config noah-deposit.ini forecast-input \
 
 Supply a JSON object mapping subnet IDs to integer parts per million, or omit
 `--predictions` to use the carry baseline. Pass the resulting file with
-`--forecast-file` to scheduled reporting. The input command does not submit a
+`--forecast-file` to scheduled reporting. When using `NOAH_FORECAST_FILE` or
+`NOAH_FORECAST_JOURNAL_DIR`, keep the path inside the miner's configured state
+directory. To use an external path, pass the corresponding command-line
+option explicitly. The input command does not submit a
 commitment or a reveal.
 
 ## Validator commands

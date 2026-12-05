@@ -537,7 +537,8 @@ def test_cli_forecast_flags_are_opt_in(tmp_path, monkeypatch):
     forecast = tmp_path / "forecast.json"
     forecast.write_text("{}")
     journal = tmp_path / "journals"
-    monkeypatch.setattr(config_module, "load_config", lambda _path: "configuration")
+    configuration = SimpleNamespace(state_dir=str(tmp_path))
+    monkeypatch.setattr(config_module, "load_config", lambda _path: configuration)
     monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False)
     calls = []
 
@@ -547,14 +548,14 @@ def test_cli_forecast_flags_are_opt_in(tmp_path, monkeypatch):
 
     monkeypatch.setattr("noah.reports.schedule_runner.scheduled_tick", record)
     assert cli.main(["miner", "run", "--schedule", str(path)]) == 0
-    assert calls == [(("configuration", {}), {"authorized": False, "allow_mainnet": False})]
+    assert calls == [((configuration, {}), {"authorized": False, "allow_mainnet": False})]
     calls.clear()
     assert cli.main([
         "miner", "run", "--schedule", str(path), "--yes",
         "--forecast-file", str(forecast), "--forecast-journal-dir", str(journal),
     ]) == 0
     assert calls == [(
-        ("configuration", {}),
+        (configuration, {}),
         {
             "authorized": True,
             "allow_mainnet": False,
@@ -571,6 +572,22 @@ def test_cli_forecast_flags_are_opt_in(tmp_path, monkeypatch):
     assert forwarded["forecast_journal_dir"] == journal
     parsed = cli.parser().parse_args(["miner", "run", "--schedule", str(path)])
     assert parsed.forecast_file is None and parsed.forecast_journal_dir is None
+
+
+def test_implicit_forecast_paths_cannot_escape_miner_state(tmp_path, monkeypatch):
+    state = tmp_path / "state"
+    state.mkdir()
+    outside = tmp_path / "operator-private"
+    outside.mkdir()
+    (state / "alias").symlink_to(outside, target_is_directory=True)
+    config = _config(state)
+
+    for path in ("../operator-private", "alias", str(outside)):
+        monkeypatch.setenv("NOAH_FORECAST_JOURNAL_DIR", path)
+        with pytest.raises(ReportError, match="inside the miner state directory"):
+            forecast_journal_root(config)
+
+    assert forecast_journal_root(config, outside) == outside
 
 
 def test_hosted_forecast_builds_private_miner_input_after_verification(tmp_path, monkeypatch):

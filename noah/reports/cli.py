@@ -246,6 +246,7 @@ def execute(args):
         if args.action == "run":
             from .schedule_runner import scheduled_tick
             from .adjudication_contract import strict_json, MAX_REQUEST_BYTES
+            from .common import configured_state_path
             with args.schedule.open('rb') as handle:
                 schedule = strict_json(handle.read(MAX_REQUEST_BYTES + 1))
             authorized = args.yes
@@ -256,10 +257,10 @@ def execute(args):
             deadline = time.monotonic() + args.timeout_seconds
             forecast_file = args.forecast_file
             if forecast_file is None and os.environ.get("NOAH_FORECAST_FILE"):
-                forecast_file = Path(os.environ["NOAH_FORECAST_FILE"])
+                forecast_file = configured_state_path(config.state_dir, os.environ["NOAH_FORECAST_FILE"])
             forecast_journal = args.forecast_journal_dir
             if forecast_journal is None and os.environ.get("NOAH_FORECAST_JOURNAL_DIR"):
-                forecast_journal = Path(os.environ["NOAH_FORECAST_JOURNAL_DIR"])
+                forecast_journal = configured_state_path(config.state_dir, os.environ["NOAH_FORECAST_JOURNAL_DIR"])
             while True:
                 if args.follow and time.monotonic() >= deadline:
                     return 1

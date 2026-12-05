@@ -8,8 +8,8 @@ The cycle is slow chain reading (thousands of blocks for one round). It must
 not delay ordinary scoring, weight publication or report scoring. So:
 
 * ``tick`` runs after the loop's publication steps and only starts a separate
-  process (the isolated report interpreter, ``noah.reports.cli validator
-  forecast-cycle``). It returns at once and never waits for the child.
+  process using the isolated report interpreter. It returns at once and never
+  waits for the child.
 * At most one child runs. A child that outlives ``CHILD_LIMIT_SECONDS`` is
   killed. A new one starts no sooner than ``INTERVAL_SECONDS`` after the last.
 * Any failure to start is reported and swallowed by the caller
@@ -25,9 +25,11 @@ Scoring (``forecast_runtime``) reads only the retained round records and stays
 fail-closed if the cycle has not produced them.
 """
 
+import json
 import os
 import subprocess
 import time
+from pathlib import Path
 
 from .report_publication import worker_python
 
@@ -35,6 +37,10 @@ INTERVAL_SECONDS = 600
 CHILD_LIMIT_SECONDS = 2_400
 CHILD_DEADLINE_SECONDS = 1_500
 ENDPOINT_ENV = "NOAH_FORECAST_CYCLE_ENDPOINT"
+INVOCATION_ENV = "NOAH_FORECAST_CYCLE_INVOCATION"
+TRANSPORT_ENV = ("SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE",
+                 "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+                 "http_proxy", "https_proxy", "all_proxy", "no_proxy")
 
 
 def configure(adapter, settings):
@@ -51,22 +57,29 @@ def configure(adapter, settings):
     }
 
 
-def _command(adapter, state):
-    command = [worker_python(), "-I", "-m", "noah.reports.cli", "validator", "forecast-cycle",
-               "--state", str(adapter._submitted_record_dir), "--netuid", str(adapter.netuid),
-               "--deadline-seconds", str(CHILD_DEADLINE_SECONDS)]
-    if state["endpoint_file"]:
-        command += ["--endpoint-file", state["endpoint_file"]]
-    if state["signer"] and state["documents"]:
-        command += ["--documents", state["documents"], "--signer", state["signer"]]
-    return command
+def _installed_worker():
+    """Select the report interpreter adjacent to the executing source."""
+    source = Path(__file__).resolve().parents[2]
+    payload = source.parent.parent.parent
+    packaged_source = ("source", "services", "noah")
+    if payload.name == "payload" and source.relative_to(payload).parts == packaged_source:
+        expected = payload.parent / "venv-reports/bin/python"
+    else:
+        expected = source / ".venv-reports/bin/python"
+    if Path(worker_python()) != expected or not expected.is_file():
+        raise ValueError("forecast collection requires the installed report interpreter")
+    return str(expected)
 
 
 def _environment(adapter, state):
-    env = dict(os.environ)
-    env.pop("PYTHONPATH", None)
-    env.pop("PYTHONHOME", None)
-    env.pop(ENDPOINT_ENV, None)
+    # Only transport settings are needed by the read-only child. In particular,
+    # the validator's key and dynamic-loader settings are not part of this handoff.
+    env = {key: os.environ[key] for key in TRANSPORT_ENV if key in os.environ}
+    env[INVOCATION_ENV] = json.dumps({
+        "state": str(adapter._submitted_record_dir), "netuid": adapter.netuid,
+        "deadline_seconds": CHILD_DEADLINE_SECONDS, "endpoint_file": state["endpoint_file"],
+        "documents": state["documents"], "signer": state["signer"],
+    })
     if not state["endpoint_file"]:
         env[ENDPOINT_ENV] = list(adapter.runner_chain.endpoints.values())[0]
     return env
@@ -92,7 +105,10 @@ def tick(adapter, *, clock=time.monotonic, launch=None):
     if state["next"] is not None and now < state["next"]:
         return "waiting"
     state["next"] = now + INTERVAL_SECONDS
-    state["process"] = launch(_command(adapter, state), env=_environment(adapter, state),
-                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    command = [_installed_worker(), "-I", "-m", "noah.reports.forecast_cycle_cli"]
+    state["process"] = launch(
+        command, env=_environment(adapter, state),
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
     state["started"] = now
     return "started"
