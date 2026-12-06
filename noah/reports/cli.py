@@ -1,6 +1,7 @@
 """Report worker CLI. Miner transactions and validator reads are separate roles."""
 
 import json
+import os
 from pathlib import Path
 import sys
 import time
@@ -35,6 +36,21 @@ def parser():
     scheduled.add_argument("--allow-mainnet-report", action="store_true")
     scheduled.add_argument("--follow", action="store_true")
     scheduled.add_argument("--timeout-seconds", type=int, default=18000)
+    scheduled.add_argument("--forecast-file", type=Path, help="opt-in emission forecast; omitted leaves report mining unchanged")
+    scheduled.add_argument(
+        "--forecast-journal-dir",
+        type=Path,
+        help="forecast journal directory, separate from report journals; overrides NOAH_FORECAST_JOURNAL_DIR",
+    )
+    try:
+        from .forecast_miner import build_forecast_input
+    except ImportError:
+        build_forecast_input = None
+    if build_forecast_input is not None:
+        forecast_input = actions.add_parser("forecast-input", help="download and verify a dated forecast round and prepare miner input")
+        forecast_input.add_argument("--day", required=True, help="UTC round date YYYY-MM-DD")
+        forecast_input.add_argument("--predictions", type=Path, help="JSON mapping subnet IDs to integer ppm; defaults to the carry baseline")
+        forecast_input.add_argument("--out", type=Path, required=True, help="immutable miner input output file")
     assigned = actions.add_parser("assignments", help="fetch this week's three targets and advance all of today's reports")
     assigned.add_argument("--file", type=Path, help="verified assignment file; otherwise the ini assignments_url")
     assigned.add_argument("--yes", action="store_true", help="authorize today's assigned commit and reveal transactions")
@@ -86,6 +102,24 @@ def parser():
     public_export = checks.add_parser("export-public", help="offline prepare approved sanitized website JSON; does not upload")
     from .public_export_cli import add_arguments
     add_arguments(public_export)
+    try:
+        # The forecast lane is private and default OFF; a source copy without
+        # its modules simply has no such command.
+        from .forecast_public_export_cli import add_arguments as add_forecast_arguments
+    except ImportError:
+        add_forecast_arguments = None
+    if add_forecast_arguments is not None:
+        add_forecast_arguments(checks.add_parser(
+            "export-forecast-public", help="offline write the public forecast feed JSON; does not upload"))
+    try:
+        from .forecast_cycle_cli import add_arguments as add_cycle_arguments
+    except ImportError:
+        add_cycle_arguments = None
+    if add_cycle_arguments is not None:
+        add_cycle_arguments(checks.add_parser(
+            "forecast-cycle", help="read-only: accept signed round documents and resolve closed forecast rounds"))
+        forecast_round = checks.add_parser("forecast-round", help="build an unsigned finalized forecast round")
+        forecast_round.add_argument("--invocation", type=Path, required=True)
     collect = checks.add_parser("collect", help="collect one round from chain into retained evidence")
     watch = checks.add_parser("watch", help="repeat collection/verification until the round closes")
     watch.add_argument("--poll-seconds", type=int, default=30)
@@ -205,9 +239,14 @@ def execute(args):
         from noah.deposits.assistant.config import load_config
         from .miner import prepare_report, status, submit_tick
         config = load_config(args.config)
+        if args.action == "forecast-input":
+            from .forecast_miner import build_forecast_input
+            emit(build_forecast_input(config, args.day, args.out, prediction_file=args.predictions))
+            return 0
         if args.action == "run":
             from .schedule_runner import scheduled_tick
             from .adjudication_contract import strict_json, MAX_REQUEST_BYTES
+            from .common import configured_state_path
             with args.schedule.open('rb') as handle:
                 schedule = strict_json(handle.read(MAX_REQUEST_BYTES + 1))
             authorized = args.yes
@@ -216,10 +255,20 @@ def execute(args):
             if args.timeout_seconds < 1:
                 raise ReportError('timeout must be positive seconds')
             deadline = time.monotonic() + args.timeout_seconds
+            forecast_file = args.forecast_file
+            if forecast_file is None and os.environ.get("NOAH_FORECAST_FILE"):
+                forecast_file = configured_state_path(config.state_dir, os.environ["NOAH_FORECAST_FILE"])
+            forecast_journal = args.forecast_journal_dir
+            if forecast_journal is None and os.environ.get("NOAH_FORECAST_JOURNAL_DIR"):
+                forecast_journal = configured_state_path(config.state_dir, os.environ["NOAH_FORECAST_JOURNAL_DIR"])
             while True:
                 if args.follow and time.monotonic() >= deadline:
                     return 1
-                result = scheduled_tick(config, schedule, authorized=authorized, allow_mainnet=args.allow_mainnet_report)
+                tick_args = {"authorized": authorized, "allow_mainnet": args.allow_mainnet_report}
+                if forecast_file is not None:
+                    tick_args["forecast_file"] = forecast_file
+                    tick_args["forecast_journal_dir"] = forecast_journal
+                result = scheduled_tick(config, schedule, **tick_args)
                 emit(result)
                 if result.get('action') == 'expired':
                     return 1
@@ -303,6 +352,18 @@ def execute(args):
     if args.action == "export-public":
         from .public_export_cli import execute as export_public
         emit(export_public(args))
+        return 0
+    if args.action == "export-forecast-public":
+        from .forecast_public_export_cli import execute as export_forecast_public
+        emit(export_forecast_public(args))
+        return 0
+    if args.action == "forecast-cycle":
+        from .forecast_cycle_cli import execute as forecast_cycle
+        emit(forecast_cycle(args))
+        return 0
+    if args.action == "forecast-round":
+        from .forecast_round_worker import build
+        emit(build(read_json(args.invocation)))
         return 0
     if args.action == "adjudicate":
         from .adjudication_contract import load_invocation

@@ -306,6 +306,24 @@ def earns_reporting_bonus(decision, request):
     return True
 
 
+def earns_forecast_bonus(decision, request):
+    """Forecast part of ``bonus-110-split-v1``: one seated miner incarnation.
+
+    Unlike the report part this does not depend on the day's report outcome:
+    a missing, unresolved or failed report does not remove a forecast bonus.
+    The decision must be exactly one scored seat of this request (same UID,
+    hotkey, coldkey and registration block), so an unseated or replaced
+    identity never earns it. The payment step separately refuses owner UIDs
+    and a shut door, and applies the debt rule.
+    """
+    identity = tuple(decision.get(k) for k in ('uid', 'hotkey', 'coldkey', 'registration_block'))
+    if type(identity[0]) is not int or type(identity[3]) is not int:
+        return False
+    seats = [seat for seat in request.get('scored_seats') or []
+             if tuple(seat.get(k) for k in ('uid', 'hotkey', 'coldkey', 'registration_block')) == identity]
+    return len(seats) == 1
+
+
 def assignment_url(url, now_seconds):
     """A directory URL stays configured. The chain clock names each Sunday."""
     if type(url) is str and url.endswith('/'):

@@ -24,6 +24,8 @@ Configuration stays in the existing miner INI and validator environment files.
 | Resolve a scheduled reporting day | `noah-validator reports resolve-day --help` | Reads paired finalized evidence; does not enable rewards |
 | Write the weekly assignment file | `noah-validator reports publish-week --help` | Supervised write of one Sunday. The running validator writes the current week itself when `NOAH_WEEKLY_ASSIGNMENTS=true` |
 | Create a verified public report file | `noah-validator reports export-public --help` | Replays retained evidence and writes local output; does not publish it |
+| Run one forecast collection cycle (lane default OFF) | `noah-validator reports forecast-cycle --help` | Read-only: verifies and retains signed round documents and resolves closed rounds; normally started by the validator loop; never signs or publishes |
+| Create the public forecast feed file (lane default OFF) | `noah-validator reports export-forecast-public --help` | Re-verifies retained forecast rounds offline and writes a dated file plus `latest.json` locally; does not publish it |
 
 Report processing, V2 scoring and burn are independent. Shipping defaults are
 `NOAH_REPORT_GATE_ENABLED=false`, `NOAH_WEEKLY_ASSIGNMENTS=false`,

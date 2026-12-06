@@ -12,6 +12,15 @@ class ReportError(ValueError):
     pass
 
 
+def configured_state_path(state_dir, value):
+    """Keep implicit environment paths inside the miner's configured state root."""
+    root = os.path.realpath(state_dir)
+    path = os.path.realpath(os.path.join(root, value))
+    if not path.startswith(root.rstrip(os.sep) + os.sep):
+        raise ReportError("forecast environment path must stay inside the miner state directory")
+    return Path(path)
+
+
 def read_json(path):
     return json.loads(Path(path).read_text())
 

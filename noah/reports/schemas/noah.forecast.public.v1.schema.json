@@ -1,0 +1,274 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "noah.forecast.public.v1",
+  "title": "NOAH 7-day subnet emission-share forecast, public performance feed v1",
+  "description": "FROZEN v1 shape for the forecast performance dashboard (Bucket 3). Shape, enums and patterns only; cross-field rules are listed in the description of each object and are also enforced by bucket-3-check-fixture.py. One document is the full public state as of generated_at. Units: ppm = parts per million of the summed emission share (0..1000000, integer). *_micronats = log error x error_scale, integer (error_scale is 1000000, so 573214 = 0.573214). *_points_milli = points x 1000 (100000 = 100.000 points), an integer for display only, not the validator wire value. Carry (no change) forecast for a round equals origin_ppm. No wallet or key material of the subnet owner appears anywhere in this feed. Until the live feed is wired, every document MUST carry data_mode 'sample' and a sample_notice.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "data_mode", "sample_notice", "generated_at", "chain", "mining_netuid", "protocol", "rounds", "leaderboard"],
+  "properties": {
+    "schema": { "const": "noah.forecast.public.v1" },
+    "data_mode": { "enum": ["sample", "live"], "description": "'sample' = synthetic example data; the page must show a sample banner. 'live' = produced by the verified exporter." },
+    "sample_notice": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 20, "maxLength": 400 }], "description": "Required non-empty text when data_mode is 'sample'; must be null when 'live'." },
+    "generated_at": { "$ref": "#/$defs/utc" },
+    "chain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["network", "genesis_hash", "spec_version"],
+      "properties": {
+        "network": { "const": "finney" },
+        "genesis_hash": { "const": "0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03" },
+        "spec_version": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "mining_netuid": { "const": 82 },
+    "protocol": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["forecast_domain", "truth_version", "baseline_version", "eligibility_policy_version", "reward_policy", "horizon_blocks", "truth_samples", "truth_sample_spacing_blocks", "epsilon_ppm", "error_scale", "window_resolved_rounds", "forecast_points_max", "report_bonus_points", "best_edge_floor_micronats", "group_min_ppm", "scored_groups"],
+      "properties": {
+        "forecast_domain": { "const": "noah-fct-v1" },
+        "truth_version": { "const": "noah-emission-share-v1" },
+        "baseline_version": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$" },
+        "eligibility_policy_version": { "const": "noah-forecast-eligible-v1" },
+        "reward_policy": { "const": "bonus-110-split-v1" },
+        "horizon_blocks": { "const": 50400 },
+        "truth_samples": { "const": 20 },
+        "truth_sample_spacing_blocks": { "const": 360 },
+        "epsilon_ppm": { "const": 100 },
+        "error_scale": { "const": 1000000 },
+        "window_resolved_rounds": { "const": 7 },
+        "forecast_points_max": { "const": 100 },
+        "report_bonus_points": { "const": 10 },
+        "best_edge_floor_micronats": { "const": 50000 },
+        "group_min_ppm": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["large", "mid", "near"],
+          "properties": {
+            "large": { "const": 10000 },
+            "mid": { "const": 1000 },
+            "near": { "const": 100 }
+          }
+        },
+        "scored_groups": { "const": ["large", "mid", "near"] }
+      }
+    },
+    "rounds": {
+      "type": "array",
+      "description": "One entry per daily round, ascending by round_date, no duplicates. round_date is the UTC calendar date of the snapshot block B. Target block = B + horizon_blocks. A round is 'resolved' only after its target is finalized and the reveal window has closed.",
+      "minItems": 0,
+      "maxItems": 400,
+      "items": { "$ref": "#/$defs/round" }
+    },
+    "leaderboard": { "$ref": "#/$defs/leaderboard" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "data_mode": { "const": "sample" } }, "required": ["data_mode"] },
+      "then": { "properties": { "sample_notice": { "type": "string" } } },
+      "else": { "properties": { "sample_notice": { "type": "null" } } }
+    }
+  ],
+  "$defs": {
+    "utc": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+    "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+    "hash32": { "type": "string", "pattern": "^0x[0-9a-f]{64}$" },
+    "ss58": { "type": "string", "pattern": "^5[1-9A-HJ-NP-Za-km-z]{47}$" },
+    "netuid": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "ppm": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+    "micronats": { "type": "integer", "minimum": 0, "maximum": 9210440 },
+    "pointsMilli": { "type": "integer", "minimum": 0, "maximum": 100000 },
+    "group": { "enum": ["large", "mid", "near", "tail"] },
+    "blockRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "hash", "timestamp_ms"],
+      "properties": {
+        "number": { "type": "integer", "minimum": 1 },
+        "hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hash32" }] },
+        "timestamp_ms": { "oneOf": [{ "type": "null" }, { "type": "integer", "minimum": 0 }] }
+      },
+      "description": "snapshot: hash and timestamp always present. target: hash and timestamp are null until the target block is finalized."
+    },
+    "groupCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["large", "mid", "near", "tail"],
+      "properties": {
+        "large": { "type": "integer", "minimum": 0 },
+        "mid": { "type": "integer", "minimum": 0 },
+        "near": { "type": "integer", "minimum": 0 },
+        "tail": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "groupError": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["carry_micronats", "roll_micronats"],
+      "properties": {
+        "carry_micronats": { "$ref": "#/$defs/micronats" },
+        "roll_micronats": { "$ref": "#/$defs/micronats" }
+      }
+    },
+    "baselines": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["carry_micronats", "roll_micronats", "hurdle_micronats", "groups"],
+      "description": "Day-level baseline errors: equal average of the three scored group means. hurdle = min(carry, roll). Present only when the round is resolved.",
+      "properties": {
+        "carry_micronats": { "$ref": "#/$defs/micronats" },
+        "roll_micronats": { "$ref": "#/$defs/micronats" },
+        "hurdle_micronats": { "$ref": "#/$defs/micronats" },
+        "groups": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["large", "mid", "near"],
+          "properties": {
+            "large": { "$ref": "#/$defs/groupError" },
+            "mid": { "$ref": "#/$defs/groupError" },
+            "near": { "$ref": "#/$defs/groupError" }
+          }
+        }
+      }
+    },
+    "subnetRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["netuid", "group", "origin_ppm", "roll_ppm", "truth_ppm"],
+      "properties": {
+        "netuid": { "$ref": "#/$defs/netuid" },
+        "group": { "$ref": "#/$defs/group" },
+        "origin_ppm": { "$ref": "#/$defs/ppm" },
+        "roll_ppm": { "$ref": "#/$defs/ppm" },
+        "truth_ppm": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/ppm" }] }
+      },
+      "description": "group is set from origin_ppm: large >= 10000, mid >= 1000, near >= 100, tail < 100. truth_ppm is null until the round is resolved."
+    },
+    "participation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["committed", "revealed"],
+      "properties": {
+        "committed": { "type": "integer", "minimum": 0 },
+        "revealed": { "type": "integer", "minimum": 0 }
+      },
+      "description": "revealed <= committed. Both are counts of miners, no identities."
+    },
+    "round": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["round_date", "status", "snapshot", "target", "eligible_count", "group_counts", "participation", "baselines", "subnets"],
+      "properties": {
+        "round_date": { "$ref": "#/$defs/date" },
+        "status": { "enum": ["open", "awaiting_target", "awaiting_reveals", "resolved", "unresolved"], "description": "open = commit window not closed; awaiting_target = committed, target not finalized; awaiting_reveals = target finalized, reveal window not closed; resolved = scored; unresolved = target truth could not be read (never shown as zero)." },
+        "snapshot": { "$ref": "#/$defs/blockRef" },
+        "target": { "$ref": "#/$defs/blockRef" },
+        "eligible_count": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "group_counts": { "$ref": "#/$defs/groupCounts" },
+        "participation": { "$ref": "#/$defs/participation" },
+        "baselines": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/baselines" }] },
+        "subnets": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "array", "maxItems": 65535, "items": { "$ref": "#/$defs/subnetRow" } }
+          ],
+          "description": "Per-subnet detail, ascending by netuid. null when detail for this round is not retained in this document (older rounds). When an array, its length equals eligible_count."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "resolved" } }, "required": ["status"] },
+          "then": {
+            "properties": {
+              "baselines": { "$ref": "#/$defs/baselines" },
+              "target": { "properties": { "hash": { "$ref": "#/$defs/hash32" }, "timestamp_ms": { "type": "integer" } } }
+            }
+          },
+          "else": { "properties": { "baselines": { "type": "null" } } }
+        }
+      ]
+    },
+    "roundResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["round_date", "reveal_status", "error_micronats", "hurdle_micronats"],
+      "properties": {
+        "round_date": { "$ref": "#/$defs/date" },
+        "reveal_status": { "enum": ["revealed", "missing", "late", "invalid"] },
+        "error_micronats": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/micronats" }] },
+        "hurdle_micronats": { "$ref": "#/$defs/micronats" }
+      },
+      "description": "error_micronats is null unless reveal_status is 'revealed'. hurdle_micronats equals the round's baselines.hurdle_micronats."
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rank", "miner", "status", "error_7d_micronats", "edge_micronats", "forecast_points_milli", "rounds"],
+      "properties": {
+        "rank": { "oneOf": [{ "type": "null" }, { "type": "integer", "minimum": 1 }] },
+        "miner": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["uid", "hotkey"],
+          "properties": {
+            "uid": { "type": "integer", "minimum": 0, "maximum": 65535 },
+            "hotkey": { "$ref": "#/$defs/ss58" }
+          }
+        },
+        "status": { "enum": ["scored", "withheld_missing_reveal", "insufficient_history"], "description": "scored = all 7 window rounds revealed; withheld_missing_reveal = any committed round in the window not revealed, forecast points are 0 (all-or-nothing rule); insufficient_history = fewer than 7 resolved rounds for this miner, forecast points are 0." },
+        "error_7d_micronats": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/micronats" }], "description": "Integer mean of the 7 daily errors; null unless status is scored." },
+        "edge_micronats": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/micronats" }], "description": "max(0, hurdle_7d - error_7d); null unless status is scored." },
+        "forecast_points_milli": { "$ref": "#/$defs/pointsMilli", "description": "floor(100000 * edge / max(best_edge, best_edge_floor)); 0 when edge is 0 or status is not scored." },
+        "rounds": { "type": "array", "maxItems": 7, "items": { "$ref": "#/$defs/roundResult" }, "description": "The miner's window rounds, ascending by round_date." }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "scored" } }, "required": ["status"] },
+          "then": {
+            "properties": {
+              "rank": { "type": "integer", "minimum": 1 },
+              "error_7d_micronats": { "type": "integer" },
+              "edge_micronats": { "type": "integer" },
+              "rounds": { "minItems": 7, "maxItems": 7 }
+            }
+          },
+          "else": {
+            "properties": {
+              "rank": { "type": "null" },
+              "error_7d_micronats": { "type": "null" },
+              "edge_micronats": { "type": "null" },
+              "forecast_points_milli": { "const": 0 }
+            }
+          }
+        }
+      ]
+    },
+    "leaderboard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["as_of_round_date", "window", "hurdle_7d_micronats", "best_edge_micronats", "entries"],
+      "properties": {
+        "as_of_round_date": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/date" }], "description": "The latest resolved round_date in the window; null when no round is resolved yet." },
+        "window": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["first_round_date", "last_round_date", "resolved_rounds"],
+          "properties": {
+            "first_round_date": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/date" }] },
+            "last_round_date": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/date" }] },
+            "resolved_rounds": { "type": "integer", "minimum": 0, "maximum": 7 }
+          }
+        },
+        "hurdle_7d_micronats": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/micronats" }], "description": "Integer mean of the daily hurdles in the window; null unless resolved_rounds is 7." },
+        "best_edge_micronats": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/micronats" }], "description": "Largest edge among scored entries; null when none are scored." },
+        "entries": {
+          "type": "array",
+          "maxItems": 4096,
+          "items": { "$ref": "#/$defs/entry" },
+          "description": "Scored entries first, ascending rank (by edge, descending); then unscored entries ascending by uid."
+        }
+      }
+    }
+  }
+}

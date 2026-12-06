@@ -64,6 +64,7 @@ namespaces = false
 
 [tool.setuptools.package-data]
 "noah.starter" = ["*.mjs"]
+"noah.reports" = ["schemas/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = [

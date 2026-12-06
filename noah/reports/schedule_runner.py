@@ -7,7 +7,8 @@ from .miner import prepare_report, submit_tick
 
 
 def scheduled_tick(config, schedule, *, authorized=False, allow_mainnet=False,
-                   chain=None, resolver=None, prepare_fn=None, submit_fn=None):
+                   chain=None, resolver=None, prepare_fn=None, submit_fn=None,
+                   forecast_file=None, forecast_journal_dir=None):
     from .backing.chain_session import SubstrateChain
     from .backing.keys import ss58_decode
     from .backing.submit import _refuse_wrong_chain
@@ -20,6 +21,29 @@ def scheduled_tick(config, schedule, *, authorized=False, allow_mainnet=False,
     owned = chain is None
     chain = chain or SubstrateChain(config.endpoint)
     try:
+        def _finish(outcome):
+            # Omitted forecast input leaves the report result byte-for-byte the
+            # same shape. A passed file commits today and reveals a window that
+            # is already open, one send at a time, after the report phase.
+            if forecast_file is None:
+                return outcome
+            from .miner import forecast_submit_tick
+            steps = []
+            sent = bool(outcome.get('sent'))
+            for _ in range(4):
+                step = forecast_submit_tick(
+                    config, forecast_file, authorized=authorized, allow_mainnet=allow_mainnet,
+                    chain=chain, journal_dir=forecast_journal_dir)
+                steps.append(step)
+                sent = sent or bool(step.get('sent'))
+                if step.get('action') != 'reconciled' and not step.get('sent'):
+                    break
+            forecast = dict(steps[-1])
+            forecast['sent'] = any(bool(step.get('sent')) for step in steps)
+            forecast['steps'] = [
+                {key: step[key] for key in ('action', 'sent', 'phase') if key in step} for step in steps]
+            return {**outcome, 'forecast': forecast, 'sent': sent}
+
         _refuse_wrong_chain(chain.genesis(), {'genesis': schedule['genesis_hash']}, allow_mainnet=allow_mainnet)
         now = chain.finalized_time_ms()
         day = day_for_time(schedule, now)
@@ -35,15 +59,15 @@ def scheduled_tick(config, schedule, *, authorized=False, allow_mainnet=False,
                 continue
             contract = read_json(journal.parent / 'round.json')
             outcome = sender(config, contract, authorized=False, allow_mainnet=allow_mainnet, chain=chain)
-            return {'action': 'reconciled', 'schedule_sha256': identity, 'sent': False, 'report': outcome}
+            return _finish({'action': 'reconciled', 'schedule_sha256': identity, 'sent': False, 'report': outcome})
         effective_day = max(day, schedule['effective_day'])
         slot = (schedule['day_anchor_ts'] + effective_day * 86400 + schedule['snapshot_offset_seconds']) * 1000
         closed = slot + (schedule['prepare_lead_seconds'] + schedule['commit_seconds'] + schedule['reveal_seconds']) * 1000
         if now < slot:
-            return {'action': 'waiting', 'sent': False, 'schedule_sha256': identity, 'next_at_ms': slot}
+            return _finish({'action': 'waiting', 'sent': False, 'schedule_sha256': identity, 'next_at_ms': slot})
         if now >= closed:
-            return {'action': 'waiting', 'sent': False, 'schedule_sha256': identity, 'next_at_ms': slot + 86400000,
-                    'notice': 'today closed; saved rounds and journals are preserved'}
+            return _finish({'action': 'waiting', 'sent': False, 'schedule_sha256': identity, 'next_at_ms': slot + 86400000,
+                    'notice': 'today closed; saved rounds and journals are preserved'})
         resolution_path = state / 'report-schedules' / identity / f'day-{day}.json'
         if resolution_path.exists():
             resolution = verify_resolution(schedule, day, read_json(resolution_path), require_pair=False)
@@ -55,7 +79,7 @@ def scheduled_tick(config, schedule, *, authorized=False, allow_mainnet=False,
         immutable_json(resolution_path, resolution)
         (prepare_fn or prepare_report)(config, contract)
         outcome = sender(config, contract, authorized=authorized, allow_mainnet=allow_mainnet, chain=chain)
-        return {**outcome, 'schedule_sha256': identity, 'round_sha256': digest(contract)}
+        return _finish({**outcome, 'schedule_sha256': identity, 'round_sha256': digest(contract)})
     finally:
         if owned:
             chain.substrate.close()

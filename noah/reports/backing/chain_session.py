@@ -55,6 +55,19 @@ class SubstrateChain:
             # The chain enforces its own quota. Do not guess the rules on an upgrade.
             return None
 
+    def forecast_commitment_quota(self, netuid, hotkey, required_space):
+        """Forecast field quota: the forecast charge rules, then the same public read.
+
+        The forecast lane is private and default OFF. A source copy without its
+        quota module answers with the ordinary read for the same integer.
+        """
+        try:
+            from .forecast_quota import forecast_commitment_quota
+        except ImportError:
+            return self.commitment_quota(netuid, hotkey, required_space)
+        return forecast_commitment_quota(self.substrate, mining_netuid=netuid, hotkey=hotkey,
+                                         required_space=required_space)
+
     def ensure_supported_signing_runtime(self):
         """Fresh finalized runtime check; existing sends remain reconcilable."""
         from types import SimpleNamespace
