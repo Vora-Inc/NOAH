@@ -8,6 +8,7 @@ import re
 from pathlib import PurePosixPath
 
 from .adjudication_contract import fields, hex32, natural, require, validate_request, _block
+from .assignments import MAX_ROUNDS
 from .common import digest
 from .gate import PASS_REASONS, FAILURE_REASONS
 from .verification import CALCULATION
@@ -218,7 +219,7 @@ def validate_adjudication(value):
                 and value['request']['policy_sha256'] == value['policy_sha256'], 'manifest request binding')
         if value['schema'] in ('noah.report-adjudication-manifest/2', 'noah.report-adjudication-manifest/3'):
             rounds = value['request']['policy']['required_rounds']
-            require('assignments' in value['request'] and 2 <= len(rounds) <= 128,
+            require('assignments' in value['request'] and 2 <= len(rounds) <= MAX_ROUNDS,
                     'shared manifest assigned rounds')
             common = [{key: item for key, item in row.items()
                        if key not in ('reported_netuid', 'release_prefix')} for row in rounds]
@@ -229,14 +230,14 @@ def validate_adjudication(value):
         require(paths == sorted(set(paths)), 'inventory unique sorted paths')
     else:
         _hash(value['manifest_sha256'])
-    _array(value['rounds'], _summary, 128)
+    _array(value['rounds'], _summary, MAX_ROUNDS)
     require(bool(value['rounds']), 'adjudication rounds empty')
     round_ids = [row['round_sha256'] for row in value['rounds']]
     require(len(set(round_ids)) == len(round_ids), 'duplicate round summary')
     require(value['status'] == ('COMPLETE' if all(row['resolved'] for row in value['rounds']) else 'UNRESOLVED'), 'adjudication status')
     _ordered_members(value['scored_decisions'], 'effect outcome rounds')
     for row in value['scored_decisions']:
-        _array(row['rounds'], lambda item: fields(item, 'round_sha256 effect outcome status reason', 'seat round'), 128)
+        _array(row['rounds'], lambda item: fields(item, 'round_sha256 effect outcome status reason', 'seat round'), MAX_ROUNDS)
         require([item['round_sha256'] for item in row['rounds']] == round_ids, 'seat round binding')
         for item in row['rounds']: _decision(item, optional=True)
         outcomes = [item['outcome'] for item in row['rounds']]

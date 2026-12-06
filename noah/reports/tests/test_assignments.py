@@ -124,6 +124,25 @@ def test_more_targets_than_adjudication_capacity_are_refused():
                    roster_block_number=1, roster_block_hash='11' * 32)
 
 
+@pytest.mark.parametrize("target_count", [132, MAX_ROUNDS])
+def test_signed_week_covers_more_than_one_hundred_twenty_eight_targets(target_count):
+    body, pair = signer()
+    members = [
+        {'uid': i, 'hotkey': format(i + 1, '064x'), 'coldkey': format(i + 512, '064x'),
+         'registration_block': 10}
+        for i in range(81)
+    ]
+    targets = list(range(1, target_count + 1))
+    candidate = build_week(body, members, targets, week_start='2026-12-06',
+                           roster_block_number=20, roster_block_hash='ef' * 32)
+    key = body['assignment_signer_public_key']
+    week = verify_week(sign_week(candidate, pair, trusted_public_key=key), trusted_public_key=key)
+
+    assert week['targets'] == targets
+    assert not week['uncovered']
+    assert all(len(member['targets']) == 3 for member in week['assignments'])
+
+
 def _bonus_request(targets, outcomes):
     contracts = [{'reported_netuid': netuid} for netuid in targets]
     decision = {'hotkey': 'aa' * 32, 'coldkey': 'bb' * 32, 'registration_block': 3,
@@ -175,7 +194,7 @@ def test_three_reports_in_one_window_select_three_subnets():
         assert decode(bytes.fromhex(chosen['reveal']['data_hex'])).netuid == contract['reported_netuid']
 
 
-def test_production_window_package_can_name_one_hundred_twenty_eight_rounds():
+def test_production_window_package_can_name_all_supported_rounds():
     span = 1500
     contracts = [{'block_number': 100, 'marker': index} for index in range(MAX_ROUNDS)]
     request = {'evaluation': {'block_number': 100 + span - 1, 'block_hash': 'ab' * 32},
