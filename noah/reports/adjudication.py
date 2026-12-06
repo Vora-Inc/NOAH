@@ -11,6 +11,7 @@ import shutil
 import copy
 
 from .adjudication_contract import require, strict_json, validate_invocation, validate_request
+from .assignments import MAX_ROUNDS
 from .artifacts import canonical_bytes, bytes_sha256, engine_binding
 from .common import digest
 from .gate import PASS_REASONS, FAILURE_REASONS
@@ -33,7 +34,6 @@ SHARED_LIMITS = ReportPackageLimits(manifest_bytes=16*1024**2, member_bytes=64*1
     json_depth=64, line_bytes=8*1024**2)
 ANCESTRY_LIMIT = 10000
 ROSTER_LIMIT = 4096
-MAX_ROUNDS = 128
 
 
 def _write(path, value):

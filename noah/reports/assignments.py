@@ -42,7 +42,7 @@ IDENTITY_FIELDS = {'genesis_hash', 'mining_netuid', 'ark_coldkey', 'ark_validato
 MAX_ASSIGNED = 3
 # Package member budget fits this many production-window rounds. See
 # adjudication.LIMITS and test_assignment_package_capacity.
-MAX_ROUNDS = 128
+MAX_ROUNDS = 160
 
 
 def _require(condition, message):

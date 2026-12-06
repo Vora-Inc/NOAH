@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 
 from .adjudication_contract import require
+from .assignments import MAX_ROUNDS
 from .artifacts import bytes_sha256, canonical_bytes
 from .common import digest
 
@@ -34,7 +35,7 @@ def window_binding(contract, evaluation, limit):
 
 def eligible(request):
     rounds = request['policy']['required_rounds']
-    if 'assignments' not in request or not 2 <= len(rounds) <= 128:
+    if 'assignments' not in request or not 2 <= len(rounds) <= MAX_ROUNDS:
         return False
     if any(row.get('commitment_format') != 'context-v1' for row in rounds):
         return False

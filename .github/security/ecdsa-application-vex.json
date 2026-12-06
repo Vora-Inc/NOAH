@@ -1888,7 +1888,7 @@
     },
     "noah/reports/adjudication.py": {
       "mode": "100644",
-      "sha256": "51544fe3548aa77215846988a2594bfa91aea2cf32efbc925cbc0daa6d4198aa"
+      "sha256": "ddc05842b74231a4d93aab2bc07b44c4e7ea87c4b35a1f0f76f82a2c56ec88c5"
     },
     "noah/reports/adjudication_contract.py": {
       "mode": "100644",
@@ -1904,7 +1904,7 @@
     },
     "noah/reports/assignments.py": {
       "mode": "100644",
-      "sha256": "3f8b667719eeaccdfe5a9cd014f3141c703e35aa7ca007b66c902157c9f1cd54"
+      "sha256": "2b317a5282a6f4961464af3937dd8d7543db5cfa7118c2d2e105321d28e1791a"
     },
     "noah/reports/backing/__init__.py": {
       "mode": "100644",
@@ -2140,7 +2140,7 @@
     },
     "noah/reports/identity_shapes.py": {
       "mode": "100644",
-      "sha256": "26078ed1e45f9126c71dfe65eb00172dfd1382f9b427d51804f1f24a2b1c0ade"
+      "sha256": "4b6d99d605081f101809062465779c83d80d8e4ba6e0d619e56428d7b62f29b2"
     },
     "noah/reports/inputs.py": {
       "mode": "100644",
@@ -2196,7 +2196,7 @@
     },
     "noah/reports/shared_window.py": {
       "mode": "100644",
-      "sha256": "343488449ec1a278c059c4e21d430deed1e9972ad4201095aa345359264e046c"
+      "sha256": "f3ca1b27d49cfa21f7afdc26ecf0d130d627d14547ee19e3f76b3a262397441f"
     },
     "noah/reports/tests/__init__.py": {
       "mode": "100644",
@@ -2280,7 +2280,7 @@
     },
     "noah/reports/tests/test_assignments.py": {
       "mode": "100644",
-      "sha256": "76b82f93170c0dca6f90e3cf2f2328732ad51e03f8f5a2f1b6f651c8ef1a8bd8"
+      "sha256": "8930f941ec9ccc7ca2179615d3f425892cce13835af2a8da43a5177aab98ee8d"
     },
     "noah/reports/tests/test_bootstrap.py": {
       "mode": "100644",
@@ -3244,9 +3244,9 @@
     }
   },
   "review": {
-    "date": "2026-11-28",
-    "evidence_sha256": "b4111dc6062d2fa8fb5ee7db07139fb1120cc76dfe59acb44e6ea494871af78b",
-    "owner": "Codex independent public dependency reviewer (public_dependency_review)",
+    "date": "2026-12-06",
+    "evidence_sha256": "76f81a29a5ce7802d20236758394fb28af4c5b0de99162549d72bad237c54036",
+    "owner": "Codex public supported-entrypoint reachability reviewer",
     "status": "reviewed"
   },
   "schema": "noah.application-vex/1",
