@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-TOKEN = "SYNTHETIC_ZERO_GATE_SECRET_87391"
+SYNTHETIC_MARKER = "SYNTHETIC_ZERO_GATE_SECRET_87391"
 SCRIPT = r"""
 import json, logging, sys, types
 from pathlib import Path
@@ -62,10 +62,10 @@ main(args)
 @pytest.mark.parametrize("kind", ["argument", "connection", "client", "preparation", "cleanup"])
 def test_cli_failure_never_echoes_endpoint_credentials(tmp_path, kind):
     env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[3]))
-    result = subprocess.run([sys.executable, "-c", SCRIPT, str(tmp_path), kind, TOKEN],
+    result = subprocess.run([sys.executable, "-c", SCRIPT, str(tmp_path), kind, SYNTHETIC_MARKER],
                             env=env, capture_output=True, text=True)
     assert result.returncode == (2 if kind == "argument" else 1)
     assert ("arguments" if kind == "argument" else kind + " failed") in result.stderr
-    assert TOKEN not in result.stdout + result.stderr
+    assert SYNTHETIC_MARKER not in result.stdout + result.stderr
     assert "user:" not in result.stdout + result.stderr
     assert not (tmp_path/"output").exists()

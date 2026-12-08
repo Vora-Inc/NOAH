@@ -1884,7 +1884,7 @@
     },
     "noah/points/tests/test_zero_predecessor_cli_security.py": {
       "mode": "100644",
-      "sha256": "03016766eddd3b55ef465187e7bfb429c8e3cb3d57bc2addf0ecb87e2f8a43a3"
+      "sha256": "77677c49e408464b3ff987db51cc7a94d162141e0039f684f078d6e82773acb4"
     },
     "noah/points/transition.py": {
       "mode": "100644",
@@ -3261,7 +3261,7 @@
   },
   "review": {
     "date": "2026-12-08",
-    "evidence_sha256": "e35984fbf284a248e929f9a211a67a9ac876962f58764b65035c4f855ddc857a",
+    "evidence_sha256": "1e4ad5fbb7974d39c8d05544754ae9ec494a54c4428200a25c5d5026743f491b",
     "owner": "Codex independent advocate supported-entrypoint reachability reviewer",
     "status": "reviewed"
   },
