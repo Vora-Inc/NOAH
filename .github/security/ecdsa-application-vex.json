@@ -920,7 +920,7 @@
     },
     "noah/core/report_publication.py": {
       "mode": "100644",
-      "sha256": "fe85a40c65f3d5099361bb078df59feebd2da101b1e19d4be30476546ea81899"
+      "sha256": "1566aca474756374f27725dd94e73b1dbdeae623e25caa41bc3528cef9e2538d"
     },
     "noah/core/report_reward_transition.py": {
       "mode": "100644",
@@ -1101,6 +1101,10 @@
     "noah/core/tests/test_integration.py": {
       "mode": "100644",
       "sha256": "eb4744c5fe7baa50f782d5d4482e9ef2f166fb53ac366fb5214bbbbae299f47f"
+    },
+    "noah/core/tests/test_isolated_worker_bytecode.py": {
+      "mode": "100644",
+      "sha256": "53e76fc09db3db3cb7152b153408b6008c9ba66b808bd201e4a4039d06370056"
     },
     "noah/core/tests/test_issue217_sealed_already_published.py": {
       "mode": "100644",
@@ -2076,7 +2080,7 @@
     },
     "noah/reports/dispatch.py": {
       "mode": "100644",
-      "sha256": "a534c0961c98e849bef3146f1edc5d149d5366b8a18412272da80d4b65de8767"
+      "sha256": "baf4ee20be333de063a7cf3f2cabfd844c5622f7e0e3112bc0784369d7c10595"
     },
     "noah/reports/evaluation.py": {
       "mode": "100644",
@@ -2316,7 +2320,7 @@
     },
     "noah/reports/tests/test_cli_boundary.py": {
       "mode": "100644",
-      "sha256": "60d7e35d05a4e474942f183b4e394dd3b6d9e7622bd4963289944dfb23dcf369"
+      "sha256": "c7d03a90883e3e5ba101aa30dff3069c014d77dfad2d918a7bebb02883d22a01"
     },
     "noah/reports/tests/test_collection_evaluation.py": {
       "mode": "100644",

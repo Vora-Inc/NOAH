@@ -19,7 +19,7 @@ def test_dispatch_isolated_without_shell_or_inherited_import_path(monkeypatch):
     def run(command,**kw):seen.update(command=command,**kw);return 7
     monkeypatch.setattr(dispatch.subprocess,'call',run)
     assert dispatch.dispatch('miner',['status','--round','with spaces.json'])==7
-    assert seen['command']==[sys.executable,'-I','-m','noah.reports.cli','miner','status','--round','with spaces.json']
+    assert seen['command']==[sys.executable,'-I','-B','-m','noah.reports.cli','miner','status','--round','with spaces.json']
     assert 'PYTHONPATH' not in seen['env'] and 'shell' not in seen
 
 

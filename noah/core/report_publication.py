@@ -153,7 +153,7 @@ def run_worker(action, *arguments):
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as errors:
         try:
             result = subprocess.run(
-                [worker_python(), "-I", "-m", "noah.reports.cli", "validator", action,
+                [worker_python(), "-I", "-B", "-m", "noah.reports.cli", "validator", action,
                  *map(str, arguments)], env=env, stdout=out, stderr=errors,
                 timeout=timeout, check=False,
             )
