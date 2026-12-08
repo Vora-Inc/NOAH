@@ -264,12 +264,14 @@ def test_pre_guard_purchase_journal_status_preserves_absent_policy(rig,native):
     r.config=replace(r.config,amount_rao=native)
     a.config=r.config
     assert run(r,s,j,a)['delivery_complete']
-    old=asdict(r.config);old.pop('native_scoring_policy')
+    # Actual published main 6337694 had neither policy field.
+    old=asdict(r.config);old.pop('native_scoring_policy');old.pop('obligation_bp')
     historical=digest({'config':old,'purchase':asdict(s)})
     row=j.workflows()[0];row['binding']=historical;j.save(row)
     r.config=replace(r.config,native_scoring_policy=None);a.config=r.config
     sent=len(r.chain.submitted);opened=r.signer_calls
     assert historical in bindings(SimpleNamespace(config=r.config,purchase=s))
+    assert historical not in bindings(SimpleNamespace(config=replace(r.config,obligation_bp=1000),purchase=s))
     assert historical not in bindings(SimpleNamespace(config=replace(r.config,native_scoring_policy='private-legacy-50'),purchase=s))
     assert run(r,s,j,a,status=True)['delivery_complete']
     assert len(r.chain.submitted)==sent and r.signer_calls==opened

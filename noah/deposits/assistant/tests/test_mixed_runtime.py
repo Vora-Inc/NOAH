@@ -493,7 +493,8 @@ def test_pre_guard_native_journal_status_keeps_absent_policy_binding(rig):
     from noah.deposits.assistant.signer import digest
     r,s,j,a=rig
     assert run(r,s,j,a)['delivery_complete']
-    old=asdict(r.config);old.pop('native_scoring_policy')
+    # Actual published main 6337694 had neither policy field.
+    old=asdict(r.config);old.pop('native_scoring_policy');old.pop('obligation_bp')
     row=j.workflows()[0]
     row['binding']=digest({'config':old,'mixed':asdict(s)})
     j.save(row)
@@ -504,3 +505,4 @@ def test_pre_guard_native_journal_status_keeps_absent_policy_binding(rig):
     assert len(r.chain.submitted)==sent and r.signer_calls==opened
     # Explicitly changing the test policy is not absence-compatible.
     assert W.binding(replace(r.config,native_scoring_policy='private-legacy-50'),s)!=row['binding']
+    assert W.binding(replace(r.config,obligation_bp=1000),s)!=row['binding']

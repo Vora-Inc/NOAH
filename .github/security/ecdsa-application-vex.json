@@ -1352,7 +1352,7 @@
     },
     "noah/deposits/assistant/config.py": {
       "mode": "100644",
-      "sha256": "7a366ff9175ca7d99b5c01f69a99c0d57d909bf6ddb386887af7c9c919aee1d8"
+      "sha256": "37c1c05cfcb298c71173d0b61b88f69aa3dbb63c759190641529b0b6299da42d"
     },
     "noah/deposits/assistant/config_edit.py": {
       "mode": "100644",
@@ -1492,7 +1492,7 @@
     },
     "noah/deposits/assistant/tests/test_mixed_runtime.py": {
       "mode": "100644",
-      "sha256": "f6e8cc6a15d971aead585d293c50612b40a2b5c66565a08dd2893b93f0466f7c"
+      "sha256": "51dfe5a54c3938a99a461a893086fa60f2b6bc8153769832b84ea3111831dcea"
     },
     "noah/deposits/assistant/tests/test_mixed_workflow.py": {
       "mode": "100644",
@@ -1504,7 +1504,7 @@
     },
     "noah/deposits/assistant/tests/test_obligation_setting.py": {
       "mode": "100644",
-      "sha256": "022987539b1bf7a2d74f9676c1cc61f5222bfccea9ba8d6ddca6c2497842ad07"
+      "sha256": "37235c80dcb1d6fd8fec3ac2111c8e541482a6788e4c9aaa7affed881b425eac"
     },
     "noah/deposits/assistant/tests/test_onboarding_text.py": {
       "mode": "100644",
@@ -1516,7 +1516,7 @@
     },
     "noah/deposits/assistant/tests/test_purchase.py": {
       "mode": "100644",
-      "sha256": "a168a04d63c0e8696a2d717fb0d1bd3d8d48039a38532ca33404beff7485b5cc"
+      "sha256": "4b45e5b5ff4cd75fc1a319ac0551c7081b9952fec3f8829458129323be41fa81"
     },
     "noah/deposits/assistant/tests/test_purchase_cancellation.py": {
       "mode": "100644",
@@ -1532,7 +1532,7 @@
     },
     "noah/deposits/assistant/tests/test_purchase_proxy.py": {
       "mode": "100644",
-      "sha256": "303b0625b4b5378c942415f6b3aa0e3c0941c3e569d75df5c5292042b252df88"
+      "sha256": "04dffd9ed63fdad6ff3de29558b990d3711742e018526d27d0c60b23a8e2bed1"
     },
     "noah/deposits/assistant/tests/test_purchase_quote_refresh.py": {
       "mode": "100644",
@@ -1890,6 +1890,10 @@
       "mode": "100644",
       "sha256": "77677c49e408464b3ff987db51cc7a94d162141e0039f684f078d6e82773acb4"
     },
+    "noah/points/tests/test_zero_predecessor_owner_contract.py": {
+      "mode": "100644",
+      "sha256": "871304d0dedac68eb57d7bc56ded6682d3e6c3f6b2e44673010a22907beb521f"
+    },
     "noah/points/transition.py": {
       "mode": "100644",
       "sha256": "bbb33938c3780fd56fc8650d4e24b0614df202631336adbc77fc2e50ef36c031"
@@ -1900,7 +1904,7 @@
     },
     "noah/points/zero_predecessor.py": {
       "mode": "100644",
-      "sha256": "26beac3c86e2a41274c2bc7eb380ff9d4a195f926bae19f0579bd66eb60d2071"
+      "sha256": "1ec7efbc852ba3db28061a65d20ec9495f3c718e628b4e8f5d74574f409f118d"
     },
     "noah/reports/__init__.py": {
       "mode": "100644",
@@ -3265,7 +3269,7 @@
   },
   "review": {
     "date": "2026-12-08",
-    "evidence_sha256": "b79db3723b52b3dbfaff6cc695757107527ac6c9d318d0ebe519bc8a9b8f9e97",
+    "evidence_sha256": "a15696e9933c408e51fd49162f84a503474e317cbec622186a5eecd94b27b2e3",
     "owner": "Codex independent advocate supported-entrypoint reachability reviewer",
     "status": "reviewed"
   },

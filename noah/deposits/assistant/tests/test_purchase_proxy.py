@@ -392,11 +392,14 @@ def test_legacy_raw_address_journal_identity_is_found_without_fork(rig):
     row=next(row for row in j.rows() if row['request']['action']=='purchase')
     j.db.execute('DELETE FROM intents WHERE id=?',(row['id'],))
     row['id']=digest(['fixed-purchase',r.config.genesis_hash,COLD,MINER,s.plan_id,'purchase'])
-    row['policy_binding']=digest({'config':asdict(r.config),'purchase':asdict(s)})
+    # Published 6337694 had neither policy field. Preserve its exact raw hash.
+    old=asdict(r.config);old.pop('obligation_bp');old.pop('native_scoring_policy')
+    row['policy_binding']=digest({'config':old,'purchase':asdict(s)})
+    signer.config=replace(r.config,native_scoring_policy=None)
     row.pop('journal_id');row.pop('reservation_token');j.put(row)
     req=dict(row['request'],expires_at=int(time.time())+120,operation='prepare')
     assert signer.execute(req)['status']=='finalized'
-    aliased=replace(r.config,coldkey=alias(COLD))
+    aliased=replace(signer.config,coldkey=alias(COLD))
     other=Signer(aliased,signer.services,signer.policy,j,signer.key_loader)
     # Legacy binding lacks canonical source config: refuse the alias, never
     # reinterpret a different hash as permission to create a second intent.
@@ -486,3 +489,25 @@ def test_legacy_client_prepared_without_protocol_marker_stays_uncertain(rig):
     a.proxy_request=remote
     assert run(*rig)['steps']['purchase']['status']=='uncertain'
     assert not loads and not r.chain.submitted
+
+
+def test_actual_published_binding_accepts_raw_and_canonical_addresses(rig):
+    from noah.deposits.assistant.signer import digest
+    from noah.deposits.assistant.purchase_signer import canonical_address
+    r,s,j,client,a,signer,loads=rig
+    current=replace(r.config,coldkey=alias(COLD),native_scoring_policy=None)
+    old=asdict(current);old.pop('obligation_bp');old.pop('native_scoring_policy')
+    purchase=asdict(s)
+    raw=digest({'config':old,'purchase':purchase})
+    for field in ('coldkey','miner_hotkey','ark_coldkey','validator_hotkey'):
+        old[field]=canonical_address(old[field])
+    if (old.get('signing') or {}).get('proxy_address'):
+        old['signing']['proxy_address']=canonical_address(old['signing']['proxy_address'])
+    purchase['foreign_ark_hotkey']=canonical_address(purchase['foreign_ark_hotkey'])
+    canonical=digest({'config':old,'purchase':purchase})
+    assert raw!=canonical
+    subject=SimpleNamespace(config=current,purchase=s)
+    assert PS.bindings(subject)=={raw,canonical}
+    assert PS.binding(subject)==canonical
+    for changed in (replace(current,obligation_bp=1000),replace(current,native_scoring_policy='private-legacy-50')):
+        assert not PS.bindings(SimpleNamespace(config=changed,purchase=s)) & {raw,canonical}

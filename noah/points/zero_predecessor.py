@@ -153,6 +153,17 @@ def verify_retained(root, document, *, replay=False):
     return record
 
 
+def _owner_uids(seats, owners, owner):
+    # LiveRunnerChain returns the decoded (coldkey, hotkey) pair. Match the
+    # validator reader: either ownership relation excludes a registered seat.
+    require(type(owner) is tuple and len(owner) == 2
+            and all(type(value) is str and value for value in owner),
+            "subnet owner must be a coldkey/hotkey pair")
+    coldkey, hotkey = owner
+    return {int(uid) for uid, seat in seats.items()
+            if seat == hotkey or owners.get(seat) == coldkey}
+
+
 def _live(adapter, document, context, observation=None, *, excluded):
     from ..chain.agreeing import AgreeingChain
     chain = adapter.runner_chain
@@ -182,12 +193,12 @@ def _live(adapter, document, context, observation=None, *, excluded):
     require({uid: owners.get(hotkey) for uid, hotkey in seats.items()} == context["scored_coldkeys"],
             "fresh historical ownership differs")
     historical_owner = chain.subnet_owner(context["height"])
-    require({int(uid) for uid, hotkey in seats.items() if owners.get(hotkey) == historical_owner} == excluded,
+    require(_owner_uids(seats, owners, historical_owner) == excluded,
             "retained owner exclusions differ from chain")
     current_seats = chain.seat_hotkeys(head)
     current_owners = chain.hotkey_owners(list(current_seats.values()), head)
     current_owner = chain.subnet_owner(head)
-    require({uid for uid, hotkey in current_seats.items() if current_owners.get(hotkey) == current_owner} == excluded,
+    require(_owner_uids(current_seats, current_owners, current_owner) == excluded,
             "owner exclusions changed before selection")
     if observation is not None:
         require(head >= observation["block"] and chain.block_hash(observation["block"]) == observation["block_hash"]

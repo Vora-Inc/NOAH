@@ -268,3 +268,18 @@ def test_init_config_persists_selected_rule_for_next_preview(tmp_path, capsys, c
     output = capsys.readouterr().out
     assert output.splitlines()[0] == line
     assert "standard deposit transfers native NOAH" in output
+
+
+def test_published_config_binding_fields_and_changed_policy_identity():
+    from dataclasses import replace
+    from .fakes import config
+    from noah.deposits.assistant.config import binding_config
+    # Exact AssistantConfig field list from public main 6337694, not a current
+    # serialization with fields opportunistically removed by the test.
+    published_fields = set("network endpoint netuid miner_hotkey coldkey wallet_name hotkey_name ark_coldkey validator_hotkey mode percent_bp amount_rao cap_rao minimum_rao reserve_rao evidence_file state_dir stake_position genesis_hash wallet_path signing assignments_url assignment_signer_public_key report_proxy_address late_joiner_assignments".split())
+    legacy = config(native_scoring_policy=None, obligation_bp=5000)
+    assert set(binding_config(legacy)) == published_fields
+    for changed in (1000, 5000.0, True, None, 2500):
+        actual = binding_config(replace(legacy, obligation_bp=changed))
+        assert 'obligation_bp' in actual and actual['obligation_bp'] == changed
+    assert binding_config(replace(legacy, native_scoring_policy='private-legacy-50'))['native_scoring_policy'] == 'private-legacy-50'

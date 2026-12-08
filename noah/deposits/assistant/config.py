@@ -338,9 +338,13 @@ __all__ = [
 
 
 def binding_config(config):
-    """Preserve pre-guard journal identities when the new policy is absent."""
+    """Preserve published legacy-50 identities; bind every changed policy."""
     from dataclasses import asdict
     result = asdict(config)
+    # Published main 6337694 predates both policy fields. Its obligation was
+    # always 50%; only that exact integer retains the historical identity.
+    if type(result.get('obligation_bp')) is int and result['obligation_bp'] == 5000:
+        result.pop('obligation_bp')
     if result.get('native_scoring_policy') is None:
         result.pop('native_scoring_policy', None)
     return result
