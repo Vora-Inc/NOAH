@@ -47,6 +47,8 @@ def render_summary(
         "",
         f"How the amount is chosen: {MODE_TEXT[proposal.mode]}",
     ]
+    if getattr(config, 'native_scoring_policy', None) == 'private-legacy-50':
+        lines.append("PRIVATE LEGACY TEST ONLY: operator-selected test assumption; no current validator policy or public scoring credit is proved.")
     lines += [f"  {line}" for line in proposal.explanation]
     lines.append("")
     if proposal.status in (READY, PARTIAL):

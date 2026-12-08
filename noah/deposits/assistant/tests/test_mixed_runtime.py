@@ -486,3 +486,21 @@ def test_failure_to_persist_submission_marker_never_enters_transport(rig,monkeyp
     assert result['steps']['convert']['status']=='uncertain'
     assert not result['closed_failed'] and r.chain.submitted==[]
     with pytest.raises(Refusal): r.ledger.check_direct_execution()
+
+
+def test_pre_guard_native_journal_status_keeps_absent_policy_binding(rig):
+    from dataclasses import asdict
+    from noah.deposits.assistant.signer import digest
+    r,s,j,a=rig
+    assert run(r,s,j,a)['delivery_complete']
+    old=asdict(r.config);old.pop('native_scoring_policy')
+    row=j.workflows()[0]
+    row['binding']=digest({'config':old,'mixed':asdict(s)})
+    j.save(row)
+    r.config=replace(r.config,native_scoring_policy=None)
+    a.config=r.config
+    sent=len(r.chain.submitted);opened=r.signer_calls
+    assert run(r,s,j,a,status=True)['delivery_complete']
+    assert len(r.chain.submitted)==sent and r.signer_calls==opened
+    # Explicitly changing the test policy is not absence-compatible.
+    assert W.binding(replace(r.config,native_scoring_policy='private-legacy-50'),s)!=row['binding']

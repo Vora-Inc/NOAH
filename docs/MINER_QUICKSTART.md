@@ -150,9 +150,15 @@ Optional advanced paths: [proxy signing](MINER_PROXY.md) and
 not steps required to register or enter ordinary scoring. Experimental purchase
 and conversion flows retain their documented network restrictions.
 
-## Optional Mainnet contribution configuration
+## Optional Mainnet contribution settings (sending unavailable)
 
-Use this only when you choose to make an ongoing contribution. It is not needed
+The helper currently has no reviewed public foreign-alpha/root-TAO send route.
+Its standard command transfers native NOAH, which earns zero Mainnet V2.1/V2.2
+scoring credit, so Mainnet preview and deposit refuse before signing. The settings
+below support inspection and future reviewed tooling; they do not enable payment.
+Do not set a private legacy test policy to bypass the refusal.
+
+This configuration is not needed
 to register or enter ordinary scoring. `init-config` writes a **generic test
 network** example; do not send using its defaults. Create your local file:
 
@@ -194,9 +200,9 @@ noah-miner --config noah-mainnet-deposit.ini check-config
 noah-miner --config noah-mainnet-deposit.ini deposit --preview
 ```
 
-The preview contacts the chain. Stop on an unexpected network, identity, amount
-or refusal. An actual send requires the helper's separate confirmation; follow
-the [ongoing contribution procedure](../noah/deposits/assistant/USAGE.md#3-choose-an-ongoing-contribution).
+The preview contacts the chain and refuses the unsupported native-NOAH scoring
+route. This is expected; no payment is prepared. See the [helper's current
+limitations](../noah/deposits/assistant/USAGE.md).
 
 ### Mainnet V2.1 deposit rule
 

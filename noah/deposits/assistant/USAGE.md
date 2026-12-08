@@ -1,7 +1,24 @@
 # Noah deposit helper: ongoing contributions
 
-A terminal tool you run on your own computer. It works out a proposed Ark contribution, shows
-it in plain English, and sends it only after you type an exact confirmation. Your own local
+**Current public limitation:** the standard deposit command transfers native NOAH.
+Native NOAH earns zero scoring credit under current Mainnet V2.1 and V2.2.
+`preview`, `deposit` and `run-once` therefore refuse on Mainnet and public Testnet,
+and explicit V2.2/10% refuses on every chain, before any intent or signature.
+This helper does not yet provide a reviewed public foreign-alpha/root-TAO sender.
+Do not interpret NOAH-equivalent obligation arithmetic as a native-token payment instruction.
+`init-config`, configuration inspection, status and reconciliation remain available.
+Finalized native receipts are not newly marked credited from aggregate contribution
+increases when their scoring route is unsupported; old credited records remain unchanged.
+
+The execution instructions below apply only to explicitly selected private legacy
+50% tests, not current public scoring. `native_scoring_policy = private-legacy-50`
+is an operator test assumption, not proof of a validator's policy or creditability.
+It requires a matching pinned private genesis; a public genesis is refused even
+when the network label says private. Never select it on a V2.2 validator.
+
+A terminal tool you run on your own computer. For that supported private test route,
+it works out a proposed Ark contribution, shows it in plain English, and sends it
+only after you type an exact confirmation. Your own local
 bittensor wallet signs. Keep recovery words in your wallet tooling; do not put them in the
 helper configuration, evidence files or diagnostic reports.
 
@@ -67,11 +84,12 @@ to start.
 | `coldkey` | Your coldkey address. It owns the stake and signs. |
 | `wallet_name`, `hotkey_name` | Names of your local bittensor wallet. |
 | `wallet_path` | Optional. Only if your wallets are not in `~/.bittensor/wallets`. |
-| `genesis_hash` | Optional but recommended. The chain's block-0 hash. If set, the tool refuses to run on any other chain. |
+| `genesis_hash` | The chain's block-0 hash. Required for the private legacy test route; a mismatch refuses execution. |
 | `stake_position` | `miner` or `validator`, see below. Default `miner`. |
 | `[ark] ark_coldkey` | The official Ark address. |
 | `designated_validator_hotkey` | The designated Ark Validator. Required (or set the environment variable `NOAH_VALIDATOR_HOTKEY`). It must differ from your miner hotkey. |
 | `[deposit] obligation` | The subnet rule the advice uses: `50` (current Mainnet V2.1, the default) or explicit `10` (V2.2). See section 3. `--obligation` on the command line overrides it. |
+| `native_scoring_policy` | Absent by default: native scoring sends refuse. Only `private-legacy-50` is accepted for an explicitly reviewed, genesis-pinned private legacy test; never for public chains or V2.2. |
 | `mode` | `custom`, `fixed`, `percent` or `maintenance`, see section 4. |
 | `percent` | For `percent` mode: above 0 up to 100. Leave it unset to send exactly your obligation (50 by default). |
 | `amount_noah` | For `custom` and `fixed` modes. |

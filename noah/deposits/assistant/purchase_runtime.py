@@ -8,6 +8,11 @@ from .signer import ERA, hash_text
 
 
 class Adapter(MixedAdapter):
+    def native_route_guard(self):
+        if self.config.amount_rao:
+            from .session import require_native_scoring_route
+            require_native_scoring_route(self.config, self.connection)
+
     def root_check(self, action):
         if self.settings.foreign_netuid == 0:
             from .purchase_root import root_preflight
@@ -72,6 +77,7 @@ class Adapter(MixedAdapter):
                        amount_rao=self.settings.max_tao_rao,operation=operation,cancellation=cancellation)
 
     def prepare_proxy(self, step):
+        self.native_route_guard()
         return self.proxy_request(step,'prepare')
 
     def recover_proxy(self, step):
@@ -84,6 +90,8 @@ class Adapter(MixedAdapter):
         return self.proxy_request(step,'submit')
 
     def quote(self, *, limit_price=None, recovery=False):
+        if not recovery:
+            self.native_route_guard()
         self.identity()
         c,s,conn = self.config,self.settings,self.connection
         fixed = plan(c,s)
@@ -149,6 +157,7 @@ class Adapter(MixedAdapter):
                     origin_netuid=n,destination_netuid=n,alpha_amount=amount)
 
     def prepare(self, action, amount, quote):
+        self.native_route_guard()
         self.identity()
         c,s,conn=self.config,self.settings,self.connection
         uint(amount,'step amount',1)
@@ -181,6 +190,7 @@ class Adapter(MixedAdapter):
         return step
 
     def fresh(self, step):
+        self.native_route_guard()
         """Recheck the allowed typed call immediately before signing and sending."""
         c,s,conn=self.config,self.settings,self.connection
         action=step['action']; amount=uint(step['amount_rao'],'step amount',1)

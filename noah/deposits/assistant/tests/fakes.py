@@ -16,6 +16,7 @@ COLD = address_of(bytes([2]) * 32)
 ARK = address_of(bytes([3]) * 32)
 VAL = address_of(bytes([4]) * 32)
 OTHER_VAL = address_of(bytes([5]) * 32)
+PRIVATE_GENESIS = "0x" + "9" * 64
 NETUID = 2
 N = 1_000_000_000
 
@@ -40,10 +41,11 @@ def config(**overrides):
         evidence_file="e.json",
         state_dir=".",
         stake_position="miner",
-        genesis_hash=None,
+        genesis_hash=PRIVATE_GENESIS,
         wallet_path=None,
         # These scenarios model a miner on the V2.1 rule; explicit V2.2 advice has its own tests.
         obligation_bp=5000,
+        native_scoring_policy="private-legacy-50",
     )
     base.update(overrides)
     return AssistantConfig(**base)
@@ -151,10 +153,10 @@ class FakeChain:
     def get_block_hash(self, n):
         if n > self.head:
             raise KeyError(n)
-        return f"0xblock{n:04d}"
+        return PRIVATE_GENESIS if n == 0 else f"0xblock{n:04d}"
 
     def get_block_number(self, block_hash):
-        return int(str(block_hash)[7:])
+        return 0 if block_hash == PRIVATE_GENESIS else int(str(block_hash)[7:])
 
     def get_chain_head(self):
         return self.get_block_hash(self.head)

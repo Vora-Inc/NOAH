@@ -87,9 +87,9 @@ def test_obligation_50_prints_the_v21_rule_and_uses_50_percent(tmp_path, capsys)
 def test_command_line_overrides_the_file_both_ways(tmp_path, capsys):
     path = write(tmp_path, obligation="50")
     credited(tmp_path / "c.ini", 30 * N)
-    assert cli.main(["--config", path, "--obligation", "10", "preview"], factory(tmp_path)) == 0
+    assert cli.main(["--config", path, "--obligation", "10", "preview"], factory(tmp_path)) == 2
     out = capsys.readouterr().out
-    assert out.splitlines()[0] == V22_LINE and "Still needed: 70 NOAH" in out
+    assert out.splitlines()[0] == V22_LINE and "standard deposit transfers native NOAH" in out
     path = write(tmp_path, obligation="10")
     assert cli.main(["--config", path, "--obligation", "50", "preview"], factory(tmp_path)) == 0
     assert capsys.readouterr().out.splitlines()[0] == V21_LINE
@@ -219,7 +219,7 @@ def test_v22_cli_refuses_legacy_evidence_without_cumulative_due(tmp_path, capsys
     del data["cumulative_obligation_rao"]
     (tmp_path / "e.json").write_text(json.dumps(data))
     assert cli.main(["--config", path, "preview"], factory(tmp_path)) == 2
-    assert "Cumulative obligation" in capsys.readouterr().out
+    assert "standard deposit transfers native NOAH" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("value,expected", [("60000000000", 60 * N), (0, 0)])
@@ -264,7 +264,7 @@ def test_init_config_persists_selected_rule_for_next_preview(tmp_path, capsys, c
         initialized = initialized.replace(old, new)
     path.write_text(initialized)
     assert load_config(path, environ={}).obligation_bp == bp
-    assert cli.main(["--config", str(path), "preview"], factory(tmp_path)) == 0
+    assert cli.main(["--config", str(path), "preview"], factory(tmp_path)) == 2
     output = capsys.readouterr().out
     assert output.splitlines()[0] == line
-    assert f"{choice}% of 100 NOAH" in output
+    assert "standard deposit transfers native NOAH" in output

@@ -136,6 +136,28 @@ def _read_flag(source, method, netuid):
     return value if isinstance(value, bool) else None
 
 
+def require_native_scoring_route(config, connection):
+    """Authorize only an explicitly pinned private legacy test route, never by rate alone."""
+    import re
+    from ...core.chain import MAINNET, TESTNET
+
+    reason = (
+        "This helper's standard deposit transfers native NOAH, which earns no scoring credit "
+        "under current Mainnet V2.1 or V2.2. No reviewed public foreign-alpha/root-TAO "
+        "contribution sender is available here. This attempt will not sign or send a new NOAH transfer. "
+        "Only an explicitly configured, genesis-pinned private legacy-50 test route is supported."
+    )
+    if (getattr(config, 'native_scoring_policy', None) != 'private-legacy-50'
+            or config.obligation_bp != 5000
+            or config.network not in ('testnet', 'private-test')):
+        raise DepositRefused(reason, 'unsupported_scoring_route')
+    expected = getattr(config, 'genesis_hash', None)
+    actual = str(connection.get_block_hash(0)).lower()
+    if (not isinstance(expected, str) or not re.fullmatch(r'0x[0-9a-f]{64}', expected)
+            or actual != expected or actual in (MAINNET.lower(), TESTNET.lower())):
+        raise DepositRefused(reason, 'unsupported_scoring_route')
+
+
 def _check_transaction_can_succeed(config, services):
     """Refuse before any signature if the chain would revert the transfer.
 
@@ -260,6 +282,7 @@ def _pending_credit(config, services, evidence):
 def calculate(config, services):
     """Read evidence and chain facts, return ``(proposal, available_rao, evidence, ceiling)``."""
     _check_chain_identity(config, services)
+    require_native_scoring_route(config, services.connection)
     _check_transaction_can_succeed(config, services)
     evidence = None
     if config.mode in (PERCENT, MAINTENANCE):
@@ -499,6 +522,7 @@ def _run_once_locked(config, services, *, label=None):
 
     # Fresh read right before building, so the ceiling is the chain's current word.
     try:
+        require_native_scoring_route(config, services.connection)
         ceiling = _read_ceiling(config, services)
         plan = plan_deposit(
             _shape(config),
@@ -815,6 +839,12 @@ def reconcile_intent(config, services, intent):
         intent, state = led.get(intent_id), L.FINALIZED
 
     if state == L.FINALIZED:
+        try:
+            require_native_scoring_route(config, conn)
+        except (Refusal, Exception):
+            # Finality remains true; aggregate foreign credit cannot prove this
+            # native receipt earned V2.1/V2.2 scoring credit. Preserve old rows.
+            return L.FINALIZED
         before = intent["credited_before_rao"]
         if before is None:
             return L.FINALIZED  # no earlier credit figure, so credit cannot be confirmed

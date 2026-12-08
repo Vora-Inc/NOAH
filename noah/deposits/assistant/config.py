@@ -93,6 +93,9 @@ ark_coldkey = ARK_ADDRESS
 designated_validator_hotkey = ARK_VALIDATOR_HOTKEY_ADDRESS
 
 [deposit]
+# Standard NOAH scoring transfers are unavailable on Mainnet/Public Testnet and V2.2.
+# No public creditable foreign/root send route is provided by this helper.
+# Do not add a private test policy to bypass this refusal.
 # obligation: 50 for current Mainnet V2.1 (default); select 10 only after V2.2 activation.
 # --obligation on the command line overrides this.
 obligation = 50
@@ -151,6 +154,7 @@ class AssistantConfig:
     report_proxy_address: str = None
     late_joiner_assignments: bool = False
     obligation_bp: int = REQUIRED_CONTRIBUTION_BP
+    native_scoring_policy: str = None
 
 
 def _address(value, what):
@@ -245,6 +249,9 @@ def load_config(path, environ=None):
         raw = get("deposit", key)
         return None if raw is None or not raw.strip() else parse_noah(raw, key)
 
+    native_policy = get("deposit", "native_scoring_policy") or None
+    if native_policy not in (None, "private-legacy-50"):
+        raise DepositRefused("native_scoring_policy supports only explicit private-legacy-50 testing.", "config")
     raw_obligation = get("deposit", "obligation")
     obligation = (REQUIRED_CONTRIBUTION_BP if raw_obligation is None or not raw_obligation.strip()
                   else obligation_bp(raw_obligation))
@@ -316,6 +323,7 @@ def load_config(path, environ=None):
         assignment_signer_public_key=assignment_key,
         late_joiner_assignments=(get("report", "late_joiner_assignments", "false") or "false").strip().lower() == "true",
         obligation_bp=obligation,
+        native_scoring_policy=native_policy,
     )
 
 
@@ -327,3 +335,12 @@ __all__ = [
     "WRAPPED_DEPOSIT_NOTICE",
     "STAKE_POSITION_HELP",
 ]
+
+
+def binding_config(config):
+    """Preserve pre-guard journal identities when the new policy is absent."""
+    from dataclasses import asdict
+    result = asdict(config)
+    if result.get('native_scoring_policy') is None:
+        result.pop('native_scoring_policy', None)
+    return result

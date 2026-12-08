@@ -7,7 +7,7 @@ from ..deposit_submission import BytesConvertingSigner
 from .mixed import NotSubmitted, conversion_result, refuse, test_gate
 from ...chain.sources import Refusal
 from .proxy_signing import same, uint, unwrap
-from .session import _check_transaction_can_succeed, calculate
+from .session import _check_transaction_can_succeed, calculate, require_native_scoring_route
 from .signer import ERA, hash_text
 
 
@@ -34,6 +34,9 @@ class Adapter:
         self.transaction_version = versions[0]
         if not same(unwrap(conn.query('SubtensorModule', 'Owner', [c.miner_hotkey])), c.coldkey):
             refuse('configured coldkey does not own the original miner hotkey')
+
+    def native_route_guard(self):
+        require_native_scoring_route(self.config, self.connection)
 
     def contribution_budget(self):
         proposal, _, _, _ = calculate(self.config, self.services)
@@ -69,6 +72,7 @@ class Adapter:
         return {'simulated_tao_rao': tao, 'strict_minimum_tao_rao': minimum}
 
     def quote(self, plan):
+        self.native_route_guard()
         self.identity()
         c, s, conn = self.config, self.settings, self.connection
         for n in (c.netuid, s.foreign_netuid):
@@ -124,6 +128,7 @@ class Adapter:
         return fee
 
     def prepare(self, action, amount, quote):
+        self.native_route_guard()
         self.identity()
         c, s, conn = self.config, self.settings, self.connection
         uint(amount, 'step amount', 1)
@@ -164,6 +169,7 @@ class Adapter:
                 raise NotSubmitted('quote_expired')
 
     def sign(self, step):
+        self.native_route_guard()
         self.identity()
         self.fresh(step)
         conn = self.connection
@@ -194,6 +200,7 @@ class Adapter:
         return (signed,step), hash_text(signed.extrinsic_hash)
 
     def broadcast(self, signed, *, before_submit):
+        self.native_route_guard()
         signed,step=signed
         try:
             self.identity()

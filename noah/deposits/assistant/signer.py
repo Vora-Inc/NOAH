@@ -170,6 +170,9 @@ class Signer:
         from noah.deposits.assistant.assistant_tx import plan_deposit, compose, EARNINGS
         from noah.deposits.disclosures import acknowledge, REQUIRED_DISCLOSURES
         c, conn = self.config, self.services.connection
+        if request['action'] == 'deposit':
+            from .session import require_native_scoring_route
+            require_native_scoring_route(c, conn)
         from noah.core.chain import MAINNET
         from noah.core.mainnet import ARK_ADDRESS, ARK_VALIDATOR_HOTKEY, MAINNET_NETUID
         if c.genesis_hash == MAINNET and (c.netuid != MAINNET_NETUID or not same(c.ark_coldkey, ARK_ADDRESS) or not same(c.validator_hotkey, ARK_VALIDATOR_HOTKEY)):

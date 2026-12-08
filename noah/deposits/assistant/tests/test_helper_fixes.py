@@ -196,7 +196,7 @@ def _config_with_validator(tmp_path, validator, network=None):
         )
     )
     if network:
-        text = text.replace("[miner]\n", f"[miner]\nnetwork = {network}\n", 1)
+        text = text.replace("network = private-test", f"network = {network}", 1)
     open(path, "w").write(text)
     return path
 
@@ -272,7 +272,7 @@ def test_mainnet_genesis_requires_the_designated_validator_whatever_the_network_
     from noah.core.chain import MAINNET
 
     # network text says private-test (the fakes' default), the typed validator is wrong
-    r = Rig(tmp_path, chain=GenesisChain(MAINNET), validator_hotkey=OTHER_VAL)
+    r = Rig(tmp_path, chain=GenesisChain(MAINNET), genesis_hash=MAINNET, validator_hotkey=OTHER_VAL)
     assert r.config.network == "private-test"
     res = S.preview(r.config, r.services())
     assert res["status"] == "refused" and res["code"] == "wrong_validator"
@@ -290,12 +290,12 @@ def test_mainnet_genesis_with_the_designated_validator_is_not_refused_by_the_gua
     from noah.core.chain import MAINNET
     from noah.core.mainnet import ARK_VALIDATOR_HOTKEY
 
-    r = Rig(tmp_path, chain=GenesisChain(MAINNET), validator_hotkey=ARK_VALIDATOR_HOTKEY)
+    r = Rig(tmp_path, chain=GenesisChain(MAINNET), genesis_hash=MAINNET, validator_hotkey=ARK_VALIDATOR_HOTKEY)
     assert S.preview(r.config, r.services()).get("code") != "wrong_validator"
 
 
 def test_non_mainnet_genesis_is_unaffected(tmp_path):
-    r = Rig(tmp_path, chain=GenesisChain("0x" + "ab" * 32), validator_hotkey=OTHER_VAL)
+    r = Rig(tmp_path, chain=GenesisChain("0x" + "ab" * 32), genesis_hash="0x" + "ab" * 32, validator_hotkey=OTHER_VAL)
     assert S.preview(r.config, r.services())["status"] == "ready"
     S.reconcile_open(r.config, r.services())
 
