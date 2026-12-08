@@ -85,7 +85,7 @@ def test_actual_parent_timeout_and_timeout_failure_preserve_request(tmp_path,mon
     monkeypatch.setattr(publication,'worker_python',lambda:'/selected/reports/python')
     def run(command,**options):
         seen.append(options['timeout'])
-        assert command[:3]==['/selected/reports/python','-I','-m']
+        assert command[:4]==['/selected/reports/python','-I','-B','-m']
         options['stdout'].write(b'{}');return SimpleNamespace(returncode=0)
     monkeypatch.setattr(publication.subprocess,'run',run)
     assert publication.run_worker('adjudicate','--invocation',invoke)=={}
