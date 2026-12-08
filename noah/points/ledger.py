@@ -37,12 +37,25 @@ class State:
     maturity: int = 0
 
 
-def settle(start, earned, deposit, *, rules=None):
+# Ordinary contribution curve, (slope, floor) in points per unit ratio:
+# bonus = min(40Q, max(0, slope*Q*D // E - floor*Q)). Keyed by the day kind's
+# obligation only to select the curve; the curve is not derived from it.
+V6_BONUS_CURVE = (160, 80)  # 0 at 50%, 40 at 75%
+V2_2_BONUS_CURVE = (800, 80)  # 0 at 10%, 40 at 15%
+ORDINARY_BONUS_CURVES = {5000: V6_BONUS_CURVE, 1000: V2_2_BONUS_CURVE}
+
+
+def settle(start, earned, deposit, *, rules=None, obligation_bps=5000):
     """One complete UTC day. earned is yesterday's eligible earned NOAH.
 
     Same-day native and accepted foreign credits are summed once as deposit.
     Previously deposited credits cover obligations, but never count again as a
     new daily deposit. Entry amounts are removed by the caller before this call.
+
+    ``obligation_bps`` is 5000 on v6 days and 1000 on V2.2 days. The ordinary
+    contribution curve has its own fixed constants per day kind (see
+    ``ORDINARY_BONUS_CURVES``): v6 days are 0 at 50% and 40 points at 75%; V2.2
+    days are 0 at 10% and 40 points at 15%. The default keeps every earlier mode.
     """
     if rules is not None:
         from .onboarding import validate
@@ -50,7 +63,9 @@ def settle(start, earned, deposit, *, rules=None):
         validate(rules)
     natural(earned, "earned")
     natural(deposit, "deposit")
-    due = earned // 2
+    if type(obligation_bps) is not int or obligation_bps not in (1000, 5000):
+        raise ValueError("obligation basis points must be 1000 or 5000")
+    due = earned * obligation_bps // 10000
     total_earned = start.earned + earned
     total_deposits = start.contributed + deposit
     balance = start.balance + deposit - due
@@ -79,8 +94,9 @@ def settle(start, earned, deposit, *, rules=None):
         min(20 * Q, max(0, 80 * Q * total_deposits // total_earned - 40 * Q)) if total_earned else 0
     )
     if rules is not None:
+        slope, floor = ORDINARY_BONUS_CURVES[obligation_bps]
         bonus = (
-            min(40 * Q, max(0, 160 * Q * total_deposits // total_earned - 80 * Q))
+            min(40 * Q, max(0, slope * Q * total_deposits // total_earned - floor * Q))
             if total_earned
             else 0
         )

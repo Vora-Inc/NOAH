@@ -83,7 +83,11 @@ def test_usage_guide_only_names_real_commands_keys_and_flags():
         assert used in commands or used == "COMMAND"
     for flag in re.findall(r"(--[a-z][a-z-]+)", text):
         assert flag in {"--config", "--label", "--credited-before-rao", "--help", "--preview", "--status",
-                        "--cancel-unsubmitted", "--recover-pre-submit"}, flag
+                        "--cancel-unsubmitted", "--recover-pre-submit", "--obligation"}, flag
+    # The rule setting the guide documents is a real option of both entry points.
+    assert miner_cli.main(["--obligation", "50", "--config", "absent.ini", "check-config"]) == 2
+    from noah.deposits.assistant.cli import _parser as deposit_parser
+    assert deposit_parser().parse_args(["--obligation", "50", "status"]).obligation == "50"
 
 
 def _real_keys():

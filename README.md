@@ -37,9 +37,10 @@ weights, and Noah's two validator roles.
 ## Miner participation
 
 See [ordinary scoring](docs/ORDINARY_SCORING.md) for
-V2.1 rules and examples. A new eligible miner begins with 0.2 ordinary points,
+V2.1 and V2.2 rules and examples. A new eligible miner begins with 0.2 ordinary points,
 without an upfront purchase, entry deposit, starter pool or five-NOAH allowance.
-Actual earnings are subject to a 50% contribution obligation the following UTC day.
+Actual earnings are subject to a contribution obligation the following UTC day.
+V2.1 days: 50% obligation, bonus 0 at 50% / 40 at 75%. From the V2.2 switch day: 10% obligation, bonus 0 at 10% / 40 at 15%.
 From November 24, 2026 at 00:00 UTC, SN82 NOAH deposited into the Ark earns
 zero miner credit. Qualifying foreign subnet alpha and root TAO can satisfy
 the obligation. Existing prepaid balances carry forward. There is no miner daemon or axon to run.

@@ -236,13 +236,22 @@ def test_http_redirect_does_not_replay_rpc_post(monkeypatch,pair,status):
     assert calls==[('POST','http://127.0.0.1:1/')]
 
 
-def test_connection_timeout_is_typed_and_closes_created_socket(monkeypatch,pair):
+@pytest.mark.parametrize('elapsed,message',[(0.0,'connection deadline'),(2.0,'request deadline')])
+def test_connection_timeout_is_typed_and_closes_created_socket(monkeypatch,pair,elapsed,message):
     from websocket import WebSocket,WebSocketTimeoutException
+    from noah.reports.backing import sdk_client
+    # This synthetic immediate-connect failure tests exception mapping, not IO
+    # timing. Registry setup can consume the one-second constructor budget on
+    # a loaded runner. Control only this module's clock to cover both branches;
+    # real socket/watchdog deadline tests above retain the real monotonic clock.
+    clock=[0.0]
+    monkeypatch.setattr(sdk_client,'time',SimpleNamespace(monotonic=lambda:clock[0]))
     def connect(ws,*args,**kwargs):
         ws.sock=pair[0]
+        clock[0]=elapsed
         raise WebSocketTimeoutException('synthetic connect timeout')
     monkeypatch.setattr(WebSocket,'connect',connect)
-    with pytest.raises(ReportRpcTimeout,match='connection deadline'):
+    with pytest.raises(ReportRpcTimeout,match=message):
         live_sdk('ws://synthetic.invalid',auto_discover=False,timeout_seconds=1.0)
     assert pair[0].fileno()==-1
 

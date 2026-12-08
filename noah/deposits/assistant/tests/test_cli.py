@@ -9,7 +9,7 @@ from noah.deposits.assistant.session import Services
 from .fakes import ARK, COLD, MINER, VAL, FakeChain, FakeKeypair, FakeSource, N
 
 
-def write(tmp_path, mode="maintenance"):
+def write(tmp_path, mode="maintenance", obligation="50"):
     ev = tmp_path / "e.json"
     ev.write_text(
         json.dumps(
@@ -17,6 +17,7 @@ def write(tmp_path, mode="maintenance"):
                 "through_day": "2026-09-29",
                 "history_complete": True,
                 "cumulative_eligible_earnings_rao": 1000 * N,
+                "cumulative_obligation_rao": 100 * N,
                 "credited_contributions_rao": 300 * N,
                 "period_eligible_earnings_rao": 100 * N,
                 "period_start_day": "2026-09-28",
@@ -37,6 +38,7 @@ designated_validator_hotkey = {VAL}
 [deposit]
 mode = {mode}
 reserve_noah = 1
+{"" if obligation is None else "obligation = " + obligation}
 [evidence]
 file = {ev}
 """)

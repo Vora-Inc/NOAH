@@ -42,6 +42,8 @@ def config(**overrides):
         stake_position="miner",
         genesis_hash=None,
         wallet_path=None,
+        # These scenarios model a miner on the V2.1 rule; explicit V2.2 advice has its own tests.
+        obligation_bp=5000,
     )
     base.update(overrides)
     return AssistantConfig(**base)

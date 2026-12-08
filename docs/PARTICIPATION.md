@@ -7,7 +7,8 @@ and make correctly attributed contributions against actual earnings. No upfront
 NOAH purchase or entry deposit is required. The initial score is 0.2 points;
 verified daily calculations, publication and chain consensus determine rewards.
 
-The target is 50% of eligible earnings received on the previous UTC day.
+The target is a share of eligible earnings received on the previous UTC day.
+V2.1 days: 50% obligation, bonus 0 at 50% / 40 at 75%. From the V2.2 switch day: 10% obligation, bonus 0 at 10% / 40 at 15%.
 Eligible foreign subnet tokens, root TAO or a mixture can satisfy it after
 receipt verification and valuation. SN82 NOAH earns zero miner credit. Registration collateral
 and its return are separate from earnings. Contributed assets belong to the Ark;

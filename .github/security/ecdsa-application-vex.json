@@ -20,7 +20,7 @@
   "files": {
     ".env.validator.mainnet.example": {
       "mode": "100644",
-      "sha256": "f4711d3810933f63962fb555f729f4c235789486da2b14ed367516348cb88b3a"
+      "sha256": "bbeb3af949abdc3056bc8435fd6de632b8303d39849fe5fa41b55a21f3027c74"
     },
     ".github/security/check_application_vex.py": {
       "mode": "100644",
@@ -56,7 +56,7 @@
     },
     "README.md": {
       "mode": "100644",
-      "sha256": "7f27d28323384f9f2ba2854ee61121dec48bb79e3a88ca6c5b4065e54bf71576"
+      "sha256": "58eccbafda01c2fe0265313572842696d734d7af79c8c7bd5516061382a0a75a"
     },
     "SECURITY.md": {
       "mode": "100644",
@@ -80,15 +80,15 @@
     },
     "docs/COMMANDS.md": {
       "mode": "100644",
-      "sha256": "3459a87ec3b279f32638e77855f3c47d4403097b66874070f0fc2321cda1ef66"
+      "sha256": "0c02c97079889cbad68540552a34312bfa329e065520ce1dc13665f5a25702d0"
     },
     "docs/CONTRIBUTIONS.md": {
       "mode": "100644",
-      "sha256": "6066a847b30df84bc8f4065d4eb52bf5fbaa524e347186b4052a2875cba8c10a"
+      "sha256": "0b58a37e63ee943bffa4e000b4c47f58a8f72731e75c3a39f923d695538eccd0"
     },
     "docs/DEPOSIT_NOTICES.md": {
       "mode": "100644",
-      "sha256": "70c3ea0d293fa39a38fca2773e83478632e99bdb7558364d904884f21dff912e"
+      "sha256": "2e7d6a35936805fe319dc3ddbb304ddb6d56ffff4df05ecde2255a7ae3cefa41"
     },
     "docs/EPOCH_MAINTENANCE.md": {
       "mode": "100644",
@@ -96,7 +96,7 @@
     },
     "docs/GLOSSARY.md": {
       "mode": "100644",
-      "sha256": "9a7dc0309a90f3aae9cd36d49721ea846f6fe71b2fb5c309fdb7a807dc92e2ea"
+      "sha256": "1fcb6c814ee8986a71bb30250a28a4aa1571eed1b203846b38fed549fce268e6"
     },
     "docs/LEGACY_CONTRIBUTIONS.md": {
       "mode": "100644",
@@ -140,7 +140,7 @@
     },
     "docs/MINER_QUICKSTART.md": {
       "mode": "100644",
-      "sha256": "490823bf0e0505bc8607545f23b27a20894bcce68d450c8af40b4d2fb292d1b7"
+      "sha256": "036c78c37305bedbcb830139733c3f69d954361ff86111ebeed11aaa84e8e62c"
     },
     "docs/MINER_SETUP.md": {
       "mode": "100644",
@@ -148,11 +148,11 @@
     },
     "docs/ORDINARY_SCORING.md": {
       "mode": "100644",
-      "sha256": "b262e8e5faf39427f93658acf1bf318de1971eb31b3e84bf41244deec03e0239"
+      "sha256": "c41a416fcb8cf6d957c5f26b81e1fbbe79f467ba53bfba8735bcfd73f397c198"
     },
     "docs/PARTICIPATION.md": {
       "mode": "100644",
-      "sha256": "51c7e7b292b14d0a8aa46f719734ea6ea68a7422b2cc9e9113a30133aa22c8db"
+      "sha256": "51074b0df2e20ab2e74b9fa54314a768d397e19549ed818b2de917676dcf80d4"
     },
     "docs/POINTS_MODE.md": {
       "mode": "100644",
@@ -164,7 +164,7 @@
     },
     "docs/REPORTS.md": {
       "mode": "100644",
-      "sha256": "4d7bf9630a701dcc96780b47eb987326222f570cf3fc192fd83654e5ebf8c27d"
+      "sha256": "b39dca42fc0bb63eb332536903ea9a9133fadca033f3c34c1a4c9933378ebbf5"
     },
     "docs/REPORT_COMMITMENT_PROTOCOL.md": {
       "mode": "100644",
@@ -184,11 +184,11 @@
     },
     "docs/SCORING.md": {
       "mode": "100644",
-      "sha256": "562a3147d9c34e00805628ff31de752618c4db2fecddda50f2613d7b0f7bc723"
+      "sha256": "ae02baaa25a70fe2b29cedabdb19dad2947dccf281c1860ef1e5527c3a37a03e"
     },
     "docs/STARTER_ENTRY.md": {
       "mode": "100644",
-      "sha256": "834c0e0d07bd9aaa41656074303f7d6f3789ec3ef7ccb42c51eb7d9ed3f8d79e"
+      "sha256": "a40835b5b901da1a83548c63c69f931a880159d4ea6676e095dfe187b7010784"
     },
     "docs/TESTING.md": {
       "mode": "100644",
@@ -205,6 +205,10 @@
     "docs/parameters/profiles/m1-revised-v1.json": {
       "mode": "100644",
       "sha256": "bd87ebaa2606c1a31c5ad18d7fe56939d0b13f81ae54f9ad8218aa19c359e278"
+    },
+    "docs/parameters/profiles/mainnet-production-points-204040-v2-2.json": {
+      "mode": "100644",
+      "sha256": "a03d46026b58291a57d704862e64e3dd927d41a42899cd7eac0111120982d6f2"
     },
     "docs/parameters/profiles/mainnet-production-points-204040-v5.json": {
       "mode": "100644",
@@ -824,7 +828,7 @@
     },
     "noah/core/chain_adapter.py": {
       "mode": "100644",
-      "sha256": "b6962059c4a748220907ed2cf023b39fc3e0077da1c7911e56303a402161fa05"
+      "sha256": "0ac350a02b57beded8ca881c7da4dc51391d667879089a99e8e0f237e6ad9f01"
     },
     "noah/core/commit_ledger.py": {
       "mode": "100644",
@@ -924,7 +928,7 @@
     },
     "noah/core/report_runtime.py": {
       "mode": "100644",
-      "sha256": "885d8ee6c3f8fb18df57b7f4fc287cb33c02f539ad83bfa95c094bfc3b80c7b3"
+      "sha256": "048057c4aea371f36f2acb383b605f67a3947dd39abd1954ef6ac52c7c0780b8"
     },
     "noah/core/report_source_handoff.py": {
       "mode": "100644",
@@ -936,7 +940,7 @@
     },
     "noah/core/settings.py": {
       "mode": "100644",
-      "sha256": "eae53435e562c625eaf52db25d70dd1c404211387bfc930ad8a433f5be0debce"
+      "sha256": "1779732be48ae696dbd4e2dc76394d201bcc096a4c1fbe3d468e3bc031fbcdb1"
     },
     "noah/core/startup.py": {
       "mode": "100644",
@@ -1068,7 +1072,7 @@
     },
     "noah/core/tests/test_forecast_bonus_policy.py": {
       "mode": "100644",
-      "sha256": "f38ca21a6d2d570bc458ec09e622add4d7bd0e4059deede44b041807af617270"
+      "sha256": "6a2c74d158ca05985cfe90d4f79bf32b9e7c5e8fbd2b64d8dbe8ef94761d4e9f"
     },
     "noah/core/tests/test_forecast_cycle_runtime.py": {
       "mode": "100644",
@@ -1212,7 +1216,7 @@
     },
     "noah/core/tests/test_report_startup.py": {
       "mode": "100644",
-      "sha256": "b133ae64a5cf76794d724944685724dbc90c8fd8e2069670e4883d7c071a9e6e"
+      "sha256": "5fcb23fc3c90a5d2e64ecf05717527c276092cd04dc3da13c3e8b4f644144443"
     },
     "noah/core/tests/test_report_toggle_recovery.py": {
       "mode": "100644",
@@ -1312,7 +1316,7 @@
     },
     "noah/core/weekly_runtime.py": {
       "mode": "100644",
-      "sha256": "90c38971ef1d88227ca2ee18c172f4dce50875c263003222971489f69253b96f"
+      "sha256": "9a8eab6dc76bbd8f314709b94daec694c9acfc042fe35fdcbd47ef80afc61f69"
     },
     "noah/core/writer_lock.py": {
       "mode": "100644",
@@ -1324,7 +1328,7 @@
     },
     "noah/deposits/assistant/USAGE.md": {
       "mode": "100644",
-      "sha256": "12072898a8fee5c4a78059a2143409787a9a29b2d4a104737a1f2b4d4970812b"
+      "sha256": "e25ecf68f1b7269cc28e0f5f75aa5ff956b4180c62f1f97a6761022f76bb4fec"
     },
     "noah/deposits/assistant/__init__.py": {
       "mode": "100644",
@@ -1336,7 +1340,7 @@
     },
     "noah/deposits/assistant/amounts.py": {
       "mode": "100644",
-      "sha256": "0859f92fee94e828ce99592462948b997d1cd87242197c08b446b3ed753aa753"
+      "sha256": "d2c4db0f8441664155cfefef5edf16ec1eb59b1b58322ff86afdc4aa6c6e0fb5"
     },
     "noah/deposits/assistant/assistant_tx.py": {
       "mode": "100644",
@@ -1344,11 +1348,11 @@
     },
     "noah/deposits/assistant/cli.py": {
       "mode": "100644",
-      "sha256": "abc74a8fd01b1368db22861dbd730d7383f63eea3966d3e73dcf032379c6d2c0"
+      "sha256": "d5c70f253ca0a59d199904bcba80d3e2e9d8ecdeb170ff36a41030d6d2700ac0"
     },
     "noah/deposits/assistant/config.py": {
       "mode": "100644",
-      "sha256": "587c4c20cebf3cd8831e6cc22a6f2d9922ea8c338e85e589aea15e342380d51e"
+      "sha256": "4786206fc4b281e21feade3fd60b837ca4d19b47b6a3288d05a55b2f6e08bbc1"
     },
     "noah/deposits/assistant/config_edit.py": {
       "mode": "100644",
@@ -1360,7 +1364,7 @@
     },
     "noah/deposits/assistant/evidence.py": {
       "mode": "100644",
-      "sha256": "39eaf431ac6e11f471fe201b485647a4c6669eefc607975653eae1840b143f52"
+      "sha256": "dd2bcaed1e6c6b218c98d07b93d5f35d82f0e86cf7d49aaba0fb58851d8f8384"
     },
     "noah/deposits/assistant/ledger.py": {
       "mode": "100644",
@@ -1368,7 +1372,7 @@
     },
     "noah/deposits/assistant/miner_cli.py": {
       "mode": "100644",
-      "sha256": "c313f2ec29b4cfb04d922527c01da839f0760733401a98de2b52e01c3d1c7451"
+      "sha256": "acf0faa79f7424ab2707502163a05e40a6dad250a9a10a5d56c1178aff5c53f7"
     },
     "noah/deposits/assistant/mixed.py": {
       "mode": "100644",
@@ -1420,7 +1424,7 @@
     },
     "noah/deposits/assistant/session.py": {
       "mode": "100644",
-      "sha256": "8d33fdb446eae5b9eaebba76f111e5de4486fbb448f847cc44f044dde5bc0e03"
+      "sha256": "49fa29a6340448b2d1160ed18000da0cb466e0400ef3a8e2d2db63537300b370"
     },
     "noah/deposits/assistant/signer.py": {
       "mode": "100644",
@@ -1436,11 +1440,11 @@
     },
     "noah/deposits/assistant/tests/fakes.py": {
       "mode": "100644",
-      "sha256": "299ac05f90701d822baba384ef5a12fcd386f9cc7a46b727da476dd9b9c89db5"
+      "sha256": "5c0c7a2bf4791e4d63cf0604ede3524134d12e0e4b5f8370ba96bea855919bd9"
     },
     "noah/deposits/assistant/tests/test_amounts.py": {
       "mode": "100644",
-      "sha256": "4804f63261974580f42fc7e3f9cee37c744ac1a8634f9a050af5a491c3193fac"
+      "sha256": "4d956bb6615956385d1a55f384c6b4c8b3f6ef633578b1b1c2810be7b7a93278"
     },
     "noah/deposits/assistant/tests/test_assignment_trust_config.py": {
       "mode": "100644",
@@ -1456,11 +1460,11 @@
     },
     "noah/deposits/assistant/tests/test_cli.py": {
       "mode": "100644",
-      "sha256": "d3ff0541a4479c5717e0770f8e151997ad5937bfb9016903a7ed21e8ad9dd60b"
+      "sha256": "8a3b7d9c306b88bdb0cba2111e9620cf1264cf9bfb99a2858536adb1d212c3c6"
     },
     "noah/deposits/assistant/tests/test_cli_endpoint_scrub.py": {
       "mode": "100644",
-      "sha256": "3a1c7c82318882fadfc308e4a3e0a60e9144364e4fa10a1e1cdaf0e072a7d5dd"
+      "sha256": "dd5dd208213f49538e54479f5610100879ec4661e062a13afb87d1d3afd381bd"
     },
     "noah/deposits/assistant/tests/test_config_edit.py": {
       "mode": "100644",
@@ -1472,7 +1476,7 @@
     },
     "noah/deposits/assistant/tests/test_ledger_config_preview.py": {
       "mode": "100644",
-      "sha256": "d1e18dd4587f788f76b98368f365882c19f6b768d57419a06e6995b870e9051c"
+      "sha256": "40629b3025d3e5d512fae7e8c846baf55404d3cdc04c63365b347569e062a729"
     },
     "noah/deposits/assistant/tests/test_lock_file_permissions.py": {
       "mode": "100644",
@@ -1494,9 +1498,13 @@
       "mode": "100644",
       "sha256": "2c6f0e0e1123b4f62798f5c8730f7d63878a5d70d0d93e055029f8160b5bb126"
     },
+    "noah/deposits/assistant/tests/test_obligation_setting.py": {
+      "mode": "100644",
+      "sha256": "1cd397382872fb875c68fa144b464bf8ac4d296bd3708a8cfde22a168e4da553"
+    },
     "noah/deposits/assistant/tests/test_onboarding_text.py": {
       "mode": "100644",
-      "sha256": "c642d9fb3dc80ac1f083c907dcda0895a11b7bb84eb5cb4dfbf97bdf1693e329"
+      "sha256": "0d3df32e9bba2f46fd9ce5780b303ad0df8025a504a1dbcf70db1b18c4116ed5"
     },
     "noah/deposits/assistant/tests/test_participant_signer.py": {
       "mode": "100644",
@@ -1556,7 +1564,7 @@
     },
     "noah/deposits/assistant/tests/test_verifier_defects.py": {
       "mode": "100644",
-      "sha256": "1485a656cb3e5a34ca04ba62cc9ba90520961567f0860aa38dbf32f6a12f5a28"
+      "sha256": "d13b205359849d812f59d64d8a431ba404f4ac46e0ee5843b6214267dfc6ba4e"
     },
     "noah/deposits/availability.py": {
       "mode": "100644",
@@ -1656,7 +1664,7 @@
     },
     "noah/points/catchup.py": {
       "mode": "100644",
-      "sha256": "0c9489f1c6f7912c0f2778431b548c0ffef24e3b104149503f71781d4c02e2d5"
+      "sha256": "73453aaa80e73a463c2e097c2fcb491dd82764db9bd740e260916601afe1ef3c"
     },
     "noah/points/collector.py": {
       "mode": "100644",
@@ -1668,7 +1676,7 @@
     },
     "noah/points/deposit.py": {
       "mode": "100644",
-      "sha256": "24316e41cbabe9c07f7ce724c70faaacda0171ec84bee8821f737197a86e2219"
+      "sha256": "af6953ef291100673bfa7c948bd2c643427fe67e587d1d6ea476f872d33ab6ec"
     },
     "noah/points/eligibility.py": {
       "mode": "100644",
@@ -1684,7 +1692,7 @@
     },
     "noah/points/engine.py": {
       "mode": "100644",
-      "sha256": "3083372c81eaf0c9678bac5fe321befcec6c3f7c19b10d61df64f9863a9bb6ba"
+      "sha256": "4b17c8bd33b8831a9e566d0d4b0d279b5368f54915a049d0efd30f095229ced6"
     },
     "noah/points/journal.py": {
       "mode": "100644",
@@ -1692,7 +1700,7 @@
     },
     "noah/points/ledger.py": {
       "mode": "100644",
-      "sha256": "16bc3077d9c12b38b5a55de17597e6fea47c9c3862855161e4472a5c60ea69b3"
+      "sha256": "906c1419b136049a4c0bb6fb1edf0f172b392f343729d5973cb69a7d2048fbb7"
     },
     "noah/points/lineage_receipt.py": {
       "mode": "100644",
@@ -1708,11 +1716,11 @@
     },
     "noah/points/mode.py": {
       "mode": "100644",
-      "sha256": "95e164f1b41b00c8049e49b9dfbe7e89e1dadee2b12d97bd7573e82a7f055949"
+      "sha256": "9a3dd6652100980468ebecec7c9246344a6fc636c4338378beb1b9b4a1e1cd52"
     },
     "noah/points/onboarding.py": {
       "mode": "100644",
-      "sha256": "c0abae612d040828d78e408aac957a279f5f7952b965042e926b0df82564f7df"
+      "sha256": "7161c81ff1d5a6942499523c4de2ee54bd5018f0f06a14f3d5047989673b6f1e"
     },
     "noah/points/outage.py": {
       "mode": "100644",
@@ -1744,7 +1752,7 @@
     },
     "noah/points/runtime.py": {
       "mode": "100644",
-      "sha256": "299fe5440a13d68ea09c90aa92119a94de0443b0225bbc81ead9012ef5034ae2"
+      "sha256": "6d6ba9378057f85982c9b7fb98885b23edfc9b3bce02429b6751b78032606ca2"
     },
     "noah/points/state_files.py": {
       "mode": "100644",
@@ -1874,6 +1882,10 @@
       "mode": "100644",
       "sha256": "056acc2d6fe8e1d649657897b470315d1a36e946b1898a7991ec4b2da4a8526d"
     },
+    "noah/points/tests/test_zero_predecessor_cli_security.py": {
+      "mode": "100644",
+      "sha256": "03016766eddd3b55ef465187e7bfb429c8e3cb3d57bc2addf0ecb87e2f8a43a3"
+    },
     "noah/points/transition.py": {
       "mode": "100644",
       "sha256": "bbb33938c3780fd56fc8650d4e24b0614df202631336adbc77fc2e50ef36c031"
@@ -1881,6 +1893,10 @@
     "noah/points/valuation.py": {
       "mode": "100644",
       "sha256": "8d2ecc086037986a9f9998f69a378387b8b7456e4286a73e037ebf50c7c0dc35"
+    },
+    "noah/points/zero_predecessor.py": {
+      "mode": "100644",
+      "sha256": "26beac3c86e2a41274c2bc7eb380ff9d4a195f926bae19f0579bd66eb60d2071"
     },
     "noah/reports/__init__.py": {
       "mode": "100644",
@@ -2500,7 +2516,7 @@
     },
     "noah/reports/tests/test_sdk_timeout.py": {
       "mode": "100644",
-      "sha256": "bec0cf452d11437b322283ceec62382b261520a5dacf6d7d1fde927cc24c48f5"
+      "sha256": "abc1c806f97036b88a3c0dc924670db305c8b3bc14d48143ab2203f915db9a4c"
     },
     "noah/reports/tests/test_shared_engine.py": {
       "mode": "100644",
@@ -2792,7 +2808,7 @@
     },
     "noah/starter/runtime.py": {
       "mode": "100644",
-      "sha256": "b21f7e95e1cc3a33ebe9fadd348a78dcbb31e9edcc9240dcbc020464191cd11b"
+      "sha256": "9dd17704eac421674cf893c7b1c8e27b58e0a1e026435c13fb0cc25d5a09550b"
     },
     "noah/starter/second_opinion.py": {
       "mode": "100644",
@@ -3076,7 +3092,7 @@
     },
     "verification/noah-ts/src/points.ts": {
       "mode": "100644",
-      "sha256": "e07b6689ae554453eb70626b30e9d3e54bb3ae3f61a4e08e26c8c102d11a8a78"
+      "sha256": "6fa10893bf6c30a25edfce0e86a527ba5426ca665bb897ec08860bb9f1be8f24"
     },
     "verification/noah-ts/src/runtime_compatibility.ts": {
       "mode": "100644",
@@ -3244,9 +3260,9 @@
     }
   },
   "review": {
-    "date": "2026-12-06",
-    "evidence_sha256": "76f81a29a5ce7802d20236758394fb28af4c5b0de99162549d72bad237c54036",
-    "owner": "Codex public supported-entrypoint reachability reviewer",
+    "date": "2026-12-08",
+    "evidence_sha256": "e35984fbf284a248e929f9a211a67a9ac876962f58764b65035c4f855ddc857a",
+    "owner": "Codex independent advocate supported-entrypoint reachability reviewer",
     "status": "reviewed"
   },
   "schema": "noah.application-vex/1",

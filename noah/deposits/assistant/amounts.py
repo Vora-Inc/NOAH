@@ -23,8 +23,36 @@ PERCENT = "percent"
 MAINTENANCE = "maintenance"
 MODES = (CUSTOM, FIXED, PERCENT, MAINTENANCE)
 
-REQUIRED_CONTRIBUTION_BP = 5000
-SUGGESTED_PERCENT = 50
+# The one explicit rule setting: 50 (current Mainnet V2.1 default) or explicit 10 (V2.2). The assistant
+# never infers the rule from dates or the chain; the miner chooses it.
+OBLIGATIONS = {10: 1000, 50: 5000}
+DEFAULT_OBLIGATION = 50
+REQUIRED_CONTRIBUTION_BP = OBLIGATIONS[DEFAULT_OBLIGATION]
+SUGGESTED_PERCENT = DEFAULT_OBLIGATION
+
+_RULES = {
+    1000: ("V2.2", 10, 10, 15, "If your validator is still on V2.1, rerun with --obligation 50."),
+    5000: ("V2.1", 50, 50, 75, "Once your validator is on V2.2, rerun with --obligation 10."),
+}
+
+
+def obligation_bp(value):
+    """The selected rule as basis points, from 10 or 50 (text or number), or a refusal."""
+    text = str(value).strip().rstrip("%").strip()
+    if text not in ("10", "50"):
+        raise DepositRefused(
+            f"obligation must be 10 (V2.2) or 50 (V2.1), not {value!r}.", "config"
+        )
+    return OBLIGATIONS[int(text)]
+
+
+def rule_line(bp=REQUIRED_CONTRIBUTION_BP):
+    """The plain first line of every run: which rule this advice uses."""
+    name, due, floor, full, other = _RULES[bp]
+    return (
+        f"Rule: {name}, {due}% of your daily earnings to the Ark "
+        f"(bonus 0 at {floor}%, full at {full}%). {other}"
+    )
 
 READY = "ready"
 PARTIAL = "partial"
@@ -102,6 +130,10 @@ class Evidence:
     credited_contributions_rao: int = None
     # Informational only; never used in any calculation.
     entry_contribution_rao: int = None
+    # Sum of actual daily obligations under their historical policies, before
+    # subtracting ongoing credits. Required for V2.2 maintenance; never inferred
+    # by applying the current percentage to lifetime earnings.
+    cumulative_obligation_rao: int = None
 
 
 @dataclass(frozen=True)
@@ -141,7 +173,7 @@ def _require_history(evidence, what):
         )
 
 
-def wanted_amount(mode, *, amount_rao=None, percent_bp=None, evidence=None, pending_rao=0):
+def wanted_amount(mode, *, amount_rao=None, percent_bp=None, evidence=None, pending_rao=0, required_bp=None):
     """The amount the mode asks for before any limit, plus explanation lines.
 
     Returns ``(wanted_rao, explanation, warnings)``.
@@ -149,6 +181,11 @@ def wanted_amount(mode, *, amount_rao=None, percent_bp=None, evidence=None, pend
     if mode not in MODES:
         raise DepositRefused(f"Unknown deposit mode {mode!r}; choose one of {', '.join(MODES)}.")
     warnings = []
+    requirement = REQUIRED_CONTRIBUTION_BP if required_bp is None else required_bp
+    if type(requirement) is not int or requirement not in OBLIGATIONS.values():
+        raise DepositRefused(
+            "The subnet requirement must be 10% or 50% of eligible earnings.", "bad_percent"
+        )
     if mode in (CUSTOM, FIXED):
         amount = _whole(amount_rao, "The amount you chose")
         if amount == 0:
@@ -159,7 +196,8 @@ def wanted_amount(mode, *, amount_rao=None, percent_bp=None, evidence=None, pend
         return amount, [f"Your {label}: {format_noah(amount)}."], warnings
 
     if mode == PERCENT:
-        bp = _whole(percent_bp, "The percentage you chose")
+        # No percent chosen: suggest exactly the selected obligation.
+        bp = requirement if percent_bp is None else _whole(percent_bp, "The percentage you chose")
         if bp == 0 or bp > 10_000:
             raise DepositRefused(
                 "The percentage must be above 0% and at most 100% of eligible earnings.",
@@ -179,9 +217,9 @@ def wanted_amount(mode, *, amount_rao=None, percent_bp=None, evidence=None, pend
                 f"Already sent for this period and awaiting credit: {format_noah(pending_rao)}. "
                 f"Still to send: {format_noah(wanted)}."
             )
-        if bp < REQUIRED_CONTRIBUTION_BP:
+        if bp < requirement:
             warnings.append(
-                f"{bp / 100:g}% is below the subnet's 50% requirement. Choosing less does not "
+                f"{bp / 100:g}% is below the subnet's {requirement / 100:g}% requirement. Choosing less does not "
                 f"lower the requirement and may reduce your score."
             )
         return wanted, expl, warnings
@@ -192,11 +230,25 @@ def wanted_amount(mode, *, amount_rao=None, percent_bp=None, evidence=None, pend
     credited = _whole(
         evidence.credited_contributions_rao, "Already-credited qualifying contributions"
     )
-    required = -(-earned * REQUIRED_CONTRIBUTION_BP // 10_000)  # round up
+    if requirement == 1000:
+        required = _whole(
+            evidence.cumulative_obligation_rao,
+            "Cumulative obligation under the actual daily policies (including V2.1 debt)",
+        )
+        required_line = (
+            f"Required so far under the historical daily policies through {evidence.through_day}: "
+            f"{format_noah(required)}. The 10% rule does not reduce earlier obligations."
+        )
+    else:
+        # Preserve the explicitly selected V2.1 calculation.
+        required = -(-earned * requirement // 10_000)  # round up
+        required_line = (
+            f"Required so far: {requirement / 100:g}% of {format_noah(earned)} earnings through "
+            f"{evidence.through_day} = {format_noah(required)}."
+        )
     wanted = max(0, required - credited - pending_rao)
     expl = [
-        f"Required so far: 50% of {format_noah(earned)} earnings through {evidence.through_day} "
-        f"= {format_noah(required)}.",
+        required_line,
         f"Already credited as qualifying: {format_noah(credited)} "
         f"(any preserved historical entry credit is counted separately; new starters have no entry fee).",
     ]
@@ -209,7 +261,7 @@ def wanted_amount(mode, *, amount_rao=None, percent_bp=None, evidence=None, pend
     return wanted, expl, warnings
 
 
-def propose(mode, *, limits, amount_rao=None, percent_bp=None, evidence=None, pending_rao=0):
+def propose(mode, *, limits, amount_rao=None, percent_bp=None, evidence=None, pending_rao=0, required_bp=None):
     """The proposed deposit after limits, or a refusal.
 
     Explicit amounts (custom, fixed) that do not fit the limits are refused, not
@@ -230,6 +282,7 @@ def propose(mode, *, limits, amount_rao=None, percent_bp=None, evidence=None, pe
         percent_bp=percent_bp,
         evidence=evidence,
         pending_rao=pending_rao,
+        required_bp=required_bp,
     )
 
     if wanted == 0:

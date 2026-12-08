@@ -280,6 +280,7 @@ def calculate(config, services):
             limits=limits,
             amount_rao=config.amount_rao,
             percent_bp=config.percent_bp,
+            required_bp=config.obligation_bp,
             evidence=evidence,
             pending_rao=_pending_credit(config, services, evidence),
         )

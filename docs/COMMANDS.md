@@ -32,7 +32,7 @@ Report processing, V2 scoring and burn are independent. Shipping defaults are
 `NOAH_SCORING_MODE=legacy` and `NOAH_BURN_ALLOCATION_BPS=0`. Mainnet enabled V2 on November 20, 2026, explicitly selected
 `NOAH_REPORT_REWARD=bonus-20` with reports ON, and enabled temporary `9800` burn. These report and burn
 settings continue with V2.1 from November 24, 2026 at 00:00 UTC.
-Nonzero burn requires ordinary V2 or V2.1 scoring; separate settings do not imply every combination is supported.
+Nonzero burn requires ordinary V2, V2.1 or V2.2 scoring; separate settings do not imply every combination is supported.
 In bonus mode, missing a report leaves ordinary V2 scoring intact; accurate
 reporting can add up to 20 points subject to maturity and debt. The default reward
 selector `gate` retains the older penalty behavior and differs from the live Mainnet bonus mode.

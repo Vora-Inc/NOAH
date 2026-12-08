@@ -29,7 +29,7 @@ For a miner whose obligation is covered:
 |---|---|
 | Base | 20 points |
 | Contribution | 0 to 40 points, based on cumulative credited contributions divided by cumulative earnings already due |
-| Consistency | 0 to 40 points for consecutive earning days with a real payment meeting that day's 50% obligation |
+| Consistency | 0 to 40 points for consecutive earning days with a real payment meeting that day's obligation (50% on V2.1 days, 10% from the V2.2 switch day) |
 | Maturity | 1% initially, growing with a squared curve to 100% at 90 qualifying earning days |
 
 The final score is **not squared or cubed**. A fully mature miner can earn at most
@@ -40,11 +40,16 @@ Configured owner-seat exclusions remain enforced.
 
 ### Contribution bonus
 
-At 50% cumulative contribution the bonus is zero. At 60% it is 16 points.
-At 75% or more it is 40 points. Contributions above 75% do not increase the
-contribution bonus. Surplus credit still covers future obligations.
+V2.1 days: 50% obligation, bonus 0 at 50% / 40 at 75%. From the V2.2 switch
+day: 10% obligation, bonus 0 at 10% / 40 at 15%. The curve is linear between its
+two points and does not rise above 40. Surplus credit still covers future
+obligations.
 
-    bonus = clamp(160 × cumulative credited contributions / due earnings − 80, 0, 40)
+    V2.1 days: bonus = clamp(160 × cumulative credited contributions / due earnings − 80, 0, 40)
+    V2.2 days: bonus = clamp(800 × cumulative credited contributions / due earnings − 80, 0, 40)
+
+For example, a 60% ratio gives 16 points on a V2.1 day, and a 12.5% ratio gives
+20 points on a V2.2 day. Nothing else in the formula changes at the V2.2 switch.
 
 The ratio uses credited ongoing contributions, including qualifying foreign
 receipts. Historical entry tokens already excluded by migration are not counted

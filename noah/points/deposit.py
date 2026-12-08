@@ -11,17 +11,23 @@ from . import ema_policy, onboarding
 def advice(
     raw,
     *,
-    contribution_bps=5000,
+    contribution_bps=None,
     amount_rao=None,
     include_catch_up=False,
     earnings_from=None,
     earnings_through=None,
     execution_day=None,
     switch_day=None,
+    obligation_switch_day=None,
 ):
     if raw.get("schema") not in (INPUT_SCHEMA, AMENDED_INPUT_SCHEMA, ema_policy.INPUT_SCHEMA):
         raise ValueError("points fixture required")
-    natural(contribution_bps, "contribution basis points")
+    retained_obligation = raw.get(onboarding.OBLIGATION_FIELD)
+    if obligation_switch_day is not None:
+        # A reviewed V2.2 policy supplies the 10% day for advice from a retained V2.1 calculation.
+        if retained_obligation is not None and retained_obligation != obligation_switch_day:
+            raise ValueError("deposit advice obligation switch day differs from retained evidence")
+        retained_obligation = obligation_switch_day
     if amount_rao is not None:
         natural(amount_rao, "requested amount")
     if type(include_catch_up) is not bool:
@@ -46,6 +52,15 @@ def advice(
     if execution <= fx.eval_day:
         raise ValueError("execution precedes verified completed earnings")
     foreign_only = switch_day is not None and execution >= onboarding.validate_switch_day(switch_day)
+    obligation_bps = (
+        onboarding.V2_2_OBLIGATION_BPS
+        if retained_obligation is not None
+        and execution >= onboarding.validate_switch_day(retained_obligation)
+        else 5000
+    )
+    if contribution_bps is None:
+        contribution_bps = obligation_bps
+    natural(contribution_bps, "contribution basis points")
     first = day_number(earnings_from, fx.eval_day)
     last = day_number(earnings_through, fx.eval_day)
     if first < 0 or first > last or last > fx.eval_day:
@@ -61,7 +76,7 @@ def advice(
             miner.days[d].paid_rao + miner.days[d].pay_unlocked_rao
             for d in range(max(first, miner.first_activity_day), last + 1)
         )
-        required = earned // 2
+        required = earned * obligation_bps // 10000
         debt_payment = max(0, required - int(s["balance"]))
         requested = (
             selected_earned * contribution_bps // 10000 if amount_rao is None else amount_rao

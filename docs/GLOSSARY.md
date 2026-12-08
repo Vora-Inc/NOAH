@@ -18,7 +18,7 @@
 | Starter entry | Historical Mainnet allocation with eligibility and lifetime limits |
 | Preserved entry credit | Historical credit frozen at the activation cutoff for previously qualified miners; not a fee required from new miners |
 | Eligible earnings | Mining earnings counted once they are spendable, including later unlocks |
-| Target | The requested share of eligible earnings, fixed at 50% by launch policy |
+| Target | The requested share of eligible earnings: 50% on V2.1 days, 10% from the V2.2 switch day |
 | PCI | The contribution index: age-adjusted qualifying coverage divided by age-adjusted eligible pay |
 | Weight | A miner's relative share supplied to Bittensor's reward calculation |
 | Fixture | A saved set of scoring inputs that anyone can recalculate |

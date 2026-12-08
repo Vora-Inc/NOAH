@@ -35,8 +35,8 @@ zero miner credit under Mainnet V2.1. Rewards and continued ownership of a miner
 ## What makes a contribution count
 
 Current Mainnet starter eligibility requires no upfront NOAH purchase or Ark
-deposit. The ongoing target remains **50% of eligible spendable mining earnings**,
-including starter earnings. Any preserved legacy entry credit is separate and
+deposit. The ongoing target applies to **eligible spendable mining earnings**,
+including starter earnings. V2.1 days: 50% obligation, bonus 0 at 50% / 40 at 75%. From the V2.2 switch day: 10% obligation, bonus 0 at 10% / 40 at 15%. Any preserved legacy entry credit is separate and
 does not pay down that target. Returned registration collateral is not mining
 earnings. See [starter entry](STARTER_ENTRY.md) for eligibility and limits.
 

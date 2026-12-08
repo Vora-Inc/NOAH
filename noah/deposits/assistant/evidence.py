@@ -13,6 +13,7 @@ from .amounts import DepositRefused, Evidence
 _INT_FIELDS = (
     "period_eligible_earnings_rao",
     "cumulative_eligible_earnings_rao",
+    "cumulative_obligation_rao",
     "credited_contributions_rao",
     "entry_contribution_rao",
 )
@@ -44,6 +45,14 @@ class JsonFileEvidence:
         values = dict(raw)
         for name in _INT_FIELDS:
             if values.get(name) is not None:
+                if name == "cumulative_obligation_rao" and (
+                    isinstance(values[name], bool)
+                    or not isinstance(values[name], (int, str))
+                    or (isinstance(values[name], str) and not values[name].isascii())
+                ):
+                    raise DepositRefused(
+                        f"Evidence field {name} is not a whole number.", "bad_input"
+                    )
                 try:
                     values[name] = int(values[name])
                 except (TypeError, ValueError):

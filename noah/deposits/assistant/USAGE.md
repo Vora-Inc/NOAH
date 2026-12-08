@@ -71,8 +71,9 @@ to start.
 | `stake_position` | `miner` or `validator`, see below. Default `miner`. |
 | `[ark] ark_coldkey` | The official Ark address. |
 | `designated_validator_hotkey` | The designated Ark Validator. Required (or set the environment variable `NOAH_VALIDATOR_HOTKEY`). It must differ from your miner hotkey. |
-| `[deposit] mode` | `custom`, `fixed`, `percent` or `maintenance`, see section 4. |
-| `percent` | For `percent` mode: above 0 up to 100. 50 is the suggested value. |
+| `[deposit] obligation` | The subnet rule the advice uses: `50` (current Mainnet V2.1, the default) or explicit `10` (V2.2). See section 3. `--obligation` on the command line overrides it. |
+| `mode` | `custom`, `fixed`, `percent` or `maintenance`, see section 4. |
+| `percent` | For `percent` mode: above 0 up to 100. Leave it unset to send exactly your obligation (50 by default). |
 | `amount_noah` | For `custom` and `fixed` modes. |
 | `cap_noah` | Optional maximum per transaction. |
 | `minimum_noah` | Optional. Deposits smaller than this are skipped. |
@@ -102,7 +103,26 @@ private-test purchase command below can buy stake using a fixed free-TAO budget.
 ## 3. Choose an ongoing contribution
 
 There is no fixed entry payment for current Mainnet starters. Choose an amount
-from actual earnings and contribution evidence under the ongoing 50% target.
+from actual earnings and contribution evidence under the ongoing target.
+V2.1 days: 50% obligation, bonus 0 at 50% / 40 at 75%. From the V2.2 switch day: 10% obligation, bonus 0 at 10% / 40 at 15%.
+
+The helper does not work out which rule applies from dates or the chain. You choose it with one
+setting, `obligation`, and every amount, warning and message follows it:
+
+- `10`: V2.2, only after your validator activates that policy. Send 10% of your daily earnings. The contribution bonus is 0 at 10%
+  and full at 15%.
+- `50` (the default): current Mainnet V2.1. Existing files without this setting also use 50.
+
+Set it in the file (`[deposit] obligation = 50`) or for one run with `--obligation 10` or
+`--obligation 50`, which overrides the file. Every run prints the rule first, for example:
+
+```
+Rule: V2.1, 50% of your daily earnings to the Ark (bonus 0 at 50%, full at 75%). Once your validator is on V2.2, rerun with --obligation 10.
+```
+
+Installing this release does not activate V2.2. Keep `obligation = 50` on current Mainnet;
+select `10` only after its validator activates V2.2. An explicit setting in an existing file
+is preserved, so review any file previously created with `obligation = 10`.
 The helper does not determine starter eligibility or build that evidence for you.
 
 For a deliberately chosen one-time amount, set `mode = custom` and set
@@ -122,10 +142,13 @@ legacy entry allocations when constructing ordinary contribution evidence.
 
 - `custom`: a one-time amount you type in the file.
 - `fixed`: the same amount each time you run it.
-- `percent`: your `percent` of eligible earnings for the measured period. Below 50 the tool
-  warns that it does not lower the subnet requirement and may reduce your score.
-- `maintenance`: only what is still needed so that credited contributions reach 50% of
-  cumulative eligible earnings.
+- `percent`: your `percent` of eligible earnings for the measured period. With no `percent`
+  set it sends exactly your obligation. Below your obligation the tool warns that it does not
+  lower the subnet requirement and may reduce your score.
+- `maintenance`: only what is still needed to cover recorded obligations, minus credited
+  contributions and finalized sends still awaiting credit. V2.2 requires the cumulative
+  obligation from the actual daily policies: old 50% obligations remain due after the switch
+  to 10%. With `--obligation 50`, the existing V2.1 cumulative-earnings calculation is used.
 
 If a limit (cap or available funds) prevents the full amount in `percent` or `maintenance`, the
 tool proposes the smaller amount and says the goal is not reached. For `custom` and `fixed` it
@@ -157,13 +180,24 @@ For `percent` and `maintenance` the file is required and must say its history is
   "period_start_day": "2026-09-28",
   "period_eligible_earnings_rao": "100000000000",
   "cumulative_eligible_earnings_rao": "1000000000000",
+  "cumulative_obligation_rao": "500000000000",
   "credited_contributions_rao": "300000000000"
 }
 ```
 
 `percent` uses `period_eligible_earnings_rao` and `period_start_day`; `maintenance` uses
-`cumulative_eligible_earnings_rao` and `credited_contributions_rao`. A missing field or
-`history_complete` not `true` is a visible refusal, never read as zero. Amounts are whole rao
+`cumulative_eligible_earnings_rao` and `credited_contributions_rao`. V2.2 maintenance also
+requires `cumulative_obligation_rao`: the total of obligations assessed through the same
+completed day, using each day's actual policy and integer rounding, **before** subtracting
+credits. Obtain this from complete validator accounting; do not multiply lifetime earnings
+by today's 10% rate. For example, 100 NOAH earned under 50% plus 100 under 10% means
+60 NOAH due in total; with 20 credited, maintenance advises 40. Existing debt and prepayment
+are preserved. An explicit zero total is allowed; an absent total refuses V2.2 maintenance.
+The tool trusts the supplied records and does not authenticate a JSON file or discover the
+cutover itself. Its generic history-store adapter does not compute daily policy obligations
+and therefore cannot currently support V2.2 maintenance. Percent/custom/fixed modes remain
+available, but a percentage deposit does not prove old debt is settled.
+A missing field or `history_complete` not `true` is a visible refusal, never read as zero. Amounts are whole rao
 (1 NOAH = 1,000,000,000 rao). Unknown field names are refused.
 
 ## 6. Preview, send, status
@@ -172,6 +206,7 @@ Preview calculates and explains. It sends nothing:
 
 ```
 noah-miner --config noah-deposit.ini preview
+noah-miner --obligation 50 --config noah-deposit.ini preview   # only while your validator is on V2.1
 ```
 
 Output shape: a header listing your miner hotkey, your coldkey, the official Ark and the

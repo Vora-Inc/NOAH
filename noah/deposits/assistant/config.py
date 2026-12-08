@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from ...chain.ss58 import NotAnAddress, public_key_of
 from ...pathtext import plain_path_text
-from .amounts import MODES, SUGGESTED_PERCENT, DepositRefused, parse_noah
+from .amounts import MODES, REQUIRED_CONTRIBUTION_BP, SUGGESTED_PERCENT, DepositRefused, obligation_bp, parse_noah
 
 _SECRETISH = ("mnemonic", "seed", "secret", "private", "password", "phrase", "recovery")
 
@@ -93,9 +93,13 @@ ark_coldkey = ARK_ADDRESS
 designated_validator_hotkey = ARK_VALIDATOR_HOTKEY_ADDRESS
 
 [deposit]
+# obligation: 50 for current Mainnet V2.1 (default); select 10 only after V2.2 activation.
+# --obligation on the command line overrides this.
+obligation = 50
 # mode: custom | fixed | percent | maintenance
 mode = percent
-percent = 50
+# percent: leave unset to send exactly your obligation; set it only to choose another share.
+# percent = 50
 # amount_noah = 5
 # cap_noah = 20
 # minimum_noah = 0.5
@@ -146,6 +150,7 @@ class AssistantConfig:
     assignment_signer_public_key: str = None
     report_proxy_address: str = None
     late_joiner_assignments: bool = False
+    obligation_bp: int = REQUIRED_CONTRIBUTION_BP
 
 
 def _address(value, what):
@@ -240,6 +245,9 @@ def load_config(path, environ=None):
         raw = get("deposit", key)
         return None if raw is None or not raw.strip() else parse_noah(raw, key)
 
+    raw_obligation = get("deposit", "obligation")
+    obligation = (REQUIRED_CONTRIBUTION_BP if raw_obligation is None or not raw_obligation.strip()
+                  else obligation_bp(raw_obligation))
     percent_bp = None
     raw_percent = get("deposit", "percent")
     if raw_percent is not None and raw_percent.strip():
@@ -307,6 +315,7 @@ def load_config(path, environ=None):
         assignments_url=(get("report", "assignments_url") or None),
         assignment_signer_public_key=assignment_key,
         late_joiner_assignments=(get("report", "late_joiner_assignments", "false") or "false").strip().lower() == "true",
+        obligation_bp=obligation,
     )
 
 
