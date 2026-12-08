@@ -171,7 +171,9 @@ def test_D4_example_config_loads_with_addresses_substituted(tmp_path):
     path = tmp_path / "ex.ini"
     path.write_text(text)
     cfg = load_config(str(path), environ={})
-    assert cfg.reserve_rao == N and cfg.percent_bp == 5000 and cfg.stake_position == "miner"
+    # The example leaves percent unset, so it sends exactly the default 50% obligation.
+    assert cfg.reserve_rao == N and cfg.percent_bp is None and cfg.obligation_bp == 5000
+    assert cfg.stake_position == "miner"
     assert cfg.validator_hotkey == VAL
     parser = configparser.ConfigParser()
     parser.read_string(text)
@@ -202,7 +204,7 @@ def test_D5_nonfinite_percent_is_a_visible_refusal(tmp_path, bad):
         .replace("COLDKEY_ADDRESS", COLD)
         .replace("ARK_VALIDATOR_HOTKEY_ADDRESS", VAL)
         .replace("ARK_ADDRESS", ARK)
-        .replace("percent = 50", f"percent = {bad}")
+        .replace("# percent = 50", f"percent = {bad}")
     )
     with pytest.raises(DepositRefused):
         load_config(str(path), environ={})
@@ -270,7 +272,7 @@ def test_rounding_percent_rounds_down_maintenance_rounds_up():
         ).amount_rao
         == 1
     )  # 1.6665 down
-    assert propose(MAINTENANCE, limits=LIM, evidence=_ev()).amount_rao == 2  # 1.5 up
+    assert propose(MAINTENANCE, limits=LIM, evidence=_ev(), required_bp=5000).amount_rao == 2  # 1.5 up
 
 
 def test_plan_deposit_requires_a_validator_defense_in_depth():

@@ -3,6 +3,8 @@
 Adapters may sign only these three typed steps. Every signed transaction hash
 must reach durable storage before broadcast; an uncertain step is never resent.
 """
+from .config import binding_config
+
 from contextlib import nullcontext
 from dataclasses import asdict
 import json
@@ -37,7 +39,7 @@ def scope(config):
 
 def binding(config, settings):
     # Persist a hash, not endpoint credentials or wallet paths.
-    return digest({'config': asdict(config), 'mixed': asdict(settings)})
+    return digest({'config': binding_config(config), 'mixed': asdict(settings)})
 
 
 def public_result(row):

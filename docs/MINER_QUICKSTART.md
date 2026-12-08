@@ -122,12 +122,13 @@ registration assigns a UID; it does not itself guarantee immediate scoring or a 
 An eligible new miner begins with 0.2 points after the first completed-day
 calculation with verified identity/history, successful publication and chain
 application. No upfront deposit is required. There is no shared pool or allowance.
-Actual earnings on UTC day D create a 50% obligation during D+1, assessed at its
-close. Read [the complete examples](ORDINARY_SCORING.md).
+Actual earnings on UTC day D create an obligation during D+1, assessed at its
+close. V2.1 days: 50% obligation, bonus 0 at 50% / 40 at 75%. From the V2.2 switch day: 10% obligation, bonus 0 at 10% / 40 at 15%. Read [the complete examples](ORDINARY_SCORING.md).
 
 ## 5. Make ongoing contributions when appropriate
 
-Contribute 50% of eligible earnings or equivalent qualifying foreign/root value.
+Contribute the day's obligation share of eligible earnings (50% on V2.1 days, 10% from the
+V2.2 switch day) or equivalent qualifying foreign/root value.
 Prepaid credit can cover the obligation; a daily consistency bonus additionally
 requires a real payment that meets that day's obligation. Uncovered debt halves
 the last compliant score on the first day and sets it to zero on the second.
@@ -149,14 +150,20 @@ Optional advanced paths: [proxy signing](MINER_PROXY.md) and
 not steps required to register or enter ordinary scoring. Experimental purchase
 and conversion flows retain their documented network restrictions.
 
-## Optional Mainnet contribution configuration
+## Optional Mainnet contribution settings (sending unavailable)
 
-Use this only when you choose to make an ongoing contribution. It is not needed
+The helper currently has no reviewed public foreign-alpha/root-TAO send route.
+Its standard command transfers native NOAH, which earns zero Mainnet V2.1/V2.2
+scoring credit, so Mainnet preview and deposit refuse before signing. The settings
+below support inspection and future reviewed tooling; they do not enable payment.
+Do not set a private legacy test policy to bypass the refusal.
+
+This configuration is not needed
 to register or enter ordinary scoring. `init-config` writes a **generic test
 network** example; do not send using its defaults. Create your local file:
 
 ```sh
-noah-miner --config noah-mainnet-deposit.ini init-config
+noah-miner --obligation 50 --config noah-mainnet-deposit.ini init-config
 ```
 
 Edit that file with the following network mapping and your own wallet details.
@@ -173,6 +180,7 @@ Keep each comment on its own line. A label alone does not select a network.
 | `stake_position` | `miner` when contributing earnings staked to your miner hotkey |
 | `[ark] ark_coldkey` | `5EL1nNebm9e3iKBz3G8vELKYqYVWN4iyda8a79esydKBsba3` |
 | `designated_validator_hotkey` | `5DLQGc9DoabXWGp4s4vktHyGEA3itg8twResPfDZ4qw8RZJV` |
+| `[deposit] obligation` | `50` for current Mainnet V2.1; select `10` only after confirmed V2.2 activation |
 | `[deposit] mode` | `custom` for an individually reviewed amount |
 | `amount_noah` | Your chosen ongoing contribution, based on actual earnings and credit |
 | `reserve_noah` | Your chosen amount to retain; the generic example reserves one NOAH |
@@ -192,9 +200,9 @@ noah-miner --config noah-mainnet-deposit.ini check-config
 noah-miner --config noah-mainnet-deposit.ini deposit --preview
 ```
 
-The preview contacts the chain. Stop on an unexpected network, identity, amount
-or refusal. An actual send requires the helper's separate confirmation; follow
-the [ongoing contribution procedure](../noah/deposits/assistant/USAGE.md#3-choose-an-ongoing-contribution).
+The preview contacts the chain and refuses the unsupported native-NOAH scoring
+route. This is expected; no payment is prepared. See the [helper's current
+limitations](../noah/deposits/assistant/USAGE.md).
 
 ### Mainnet V2.1 deposit rule
 

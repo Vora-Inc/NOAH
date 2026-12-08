@@ -3,6 +3,8 @@
 The signer policy fixes one plan, owner, miner, asset, receiver and TAO cap.
 Client labels cannot authorize an additional purchase or repeat a delivery.
 """
+from .config import binding_config
+
 from dataclasses import asdict
 import time
 import uuid
@@ -126,7 +128,7 @@ def calls(signer,req,rows):
 
 
 def bindings(signer):
-    c=asdict(signer.config);p=asdict(signer.purchase)
+    c=binding_config(signer.config);p=asdict(signer.purchase)
     legacy=digest({'config':c,'purchase':p})
     for name in ('coldkey','miner_hotkey','ark_coldkey','validator_hotkey'):
         c[name]=canonical_address(c[name])
@@ -137,7 +139,7 @@ def bindings(signer):
 
 
 def binding(signer):
-    c=asdict(signer.config);p=asdict(signer.purchase)
+    c=binding_config(signer.config);p=asdict(signer.purchase)
     for name in ('coldkey','miner_hotkey','ark_coldkey','validator_hotkey'):
         c[name]=canonical_address(c[name])
     if (c.get('signing') or {}).get('proxy_address'):

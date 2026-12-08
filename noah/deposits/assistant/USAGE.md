@@ -1,7 +1,24 @@
 # Noah deposit helper: ongoing contributions
 
-A terminal tool you run on your own computer. It works out a proposed Ark contribution, shows
-it in plain English, and sends it only after you type an exact confirmation. Your own local
+**Current public limitation:** the standard deposit command transfers native NOAH.
+Native NOAH earns zero scoring credit under current Mainnet V2.1 and V2.2.
+`preview`, `deposit` and `run-once` therefore refuse on Mainnet and public Testnet,
+and explicit V2.2/10% refuses on every chain, before any intent or signature.
+This helper does not yet provide a reviewed public foreign-alpha/root-TAO sender.
+Do not interpret NOAH-equivalent obligation arithmetic as a native-token payment instruction.
+`init-config`, configuration inspection, status and reconciliation remain available.
+Finalized native receipts are not newly marked credited from aggregate contribution
+increases when their scoring route is unsupported; old credited records remain unchanged.
+
+The execution instructions below apply only to explicitly selected private legacy
+50% tests, not current public scoring. `native_scoring_policy = private-legacy-50`
+is an operator test assumption, not proof of a validator's policy or creditability.
+It requires a matching pinned private genesis; a public genesis is refused even
+when the network label says private. Never select it on a V2.2 validator.
+
+A terminal tool you run on your own computer. For that supported private test route,
+it works out a proposed Ark contribution, shows it in plain English, and sends it
+only after you type an exact confirmation. Your own local
 bittensor wallet signs. Keep recovery words in your wallet tooling; do not put them in the
 helper configuration, evidence files or diagnostic reports.
 
@@ -67,12 +84,14 @@ to start.
 | `coldkey` | Your coldkey address. It owns the stake and signs. |
 | `wallet_name`, `hotkey_name` | Names of your local bittensor wallet. |
 | `wallet_path` | Optional. Only if your wallets are not in `~/.bittensor/wallets`. |
-| `genesis_hash` | Optional but recommended. The chain's block-0 hash. If set, the tool refuses to run on any other chain. |
+| `genesis_hash` | The chain's block-0 hash. Required for the private legacy test route; a mismatch refuses execution. |
 | `stake_position` | `miner` or `validator`, see below. Default `miner`. |
 | `[ark] ark_coldkey` | The official Ark address. |
 | `designated_validator_hotkey` | The designated Ark Validator. Required (or set the environment variable `NOAH_VALIDATOR_HOTKEY`). It must differ from your miner hotkey. |
-| `[deposit] mode` | `custom`, `fixed`, `percent` or `maintenance`, see section 4. |
-| `percent` | For `percent` mode: above 0 up to 100. 50 is the suggested value. |
+| `[deposit] obligation` | The subnet rule the advice uses: `50` (current Mainnet V2.1, the default) or explicit `10` (V2.2). See section 3. `--obligation` on the command line overrides it. |
+| `native_scoring_policy` | Absent by default: native scoring sends refuse. Only `private-legacy-50` is accepted for an explicitly reviewed, genesis-pinned private legacy test; never for public chains or V2.2. |
+| `mode` | `custom`, `fixed`, `percent` or `maintenance`, see section 4. |
+| `percent` | For `percent` mode: above 0 up to 100. Leave it unset to send exactly your obligation (50 by default). |
 | `amount_noah` | For `custom` and `fixed` modes. |
 | `cap_noah` | Optional maximum per transaction. |
 | `minimum_noah` | Optional. Deposits smaller than this are skipped. |
@@ -102,7 +121,26 @@ private-test purchase command below can buy stake using a fixed free-TAO budget.
 ## 3. Choose an ongoing contribution
 
 There is no fixed entry payment for current Mainnet starters. Choose an amount
-from actual earnings and contribution evidence under the ongoing 50% target.
+from actual earnings and contribution evidence under the ongoing target.
+V2.1 days: 50% obligation, bonus 0 at 50% / 40 at 75%. From the V2.2 switch day: 10% obligation, bonus 0 at 10% / 40 at 15%.
+
+The helper does not work out which rule applies from dates or the chain. You choose it with one
+setting, `obligation`, and every amount, warning and message follows it:
+
+- `10`: V2.2, only after your validator activates that policy. Send 10% of your daily earnings. The contribution bonus is 0 at 10%
+  and full at 15%.
+- `50` (the default): current Mainnet V2.1. Existing files without this setting also use 50.
+
+Set it in the file (`[deposit] obligation = 50`) or for one run with `--obligation 10` or
+`--obligation 50`, which overrides the file. Every run prints the rule first, for example:
+
+```
+Rule: V2.1, 50% of your daily earnings to the Ark (bonus 0 at 50%, full at 75%). Once your validator is on V2.2, rerun with --obligation 10.
+```
+
+Installing this release does not activate V2.2. Keep `obligation = 50` on current Mainnet;
+select `10` only after its validator activates V2.2. An explicit setting in an existing file
+is preserved, so review any file previously created with `obligation = 10`.
 The helper does not determine starter eligibility or build that evidence for you.
 
 For a deliberately chosen one-time amount, set `mode = custom` and set
@@ -122,10 +160,13 @@ legacy entry allocations when constructing ordinary contribution evidence.
 
 - `custom`: a one-time amount you type in the file.
 - `fixed`: the same amount each time you run it.
-- `percent`: your `percent` of eligible earnings for the measured period. Below 50 the tool
-  warns that it does not lower the subnet requirement and may reduce your score.
-- `maintenance`: only what is still needed so that credited contributions reach 50% of
-  cumulative eligible earnings.
+- `percent`: your `percent` of eligible earnings for the measured period. With no `percent`
+  set it sends exactly your obligation. Below your obligation the tool warns that it does not
+  lower the subnet requirement and may reduce your score.
+- `maintenance`: only what is still needed to cover recorded obligations, minus credited
+  contributions and finalized sends still awaiting credit. V2.2 requires the cumulative
+  obligation from the actual daily policies: old 50% obligations remain due after the switch
+  to 10%. With `--obligation 50`, the existing V2.1 cumulative-earnings calculation is used.
 
 If a limit (cap or available funds) prevents the full amount in `percent` or `maintenance`, the
 tool proposes the smaller amount and says the goal is not reached. For `custom` and `fixed` it
@@ -157,13 +198,24 @@ For `percent` and `maintenance` the file is required and must say its history is
   "period_start_day": "2026-09-28",
   "period_eligible_earnings_rao": "100000000000",
   "cumulative_eligible_earnings_rao": "1000000000000",
+  "cumulative_obligation_rao": "500000000000",
   "credited_contributions_rao": "300000000000"
 }
 ```
 
 `percent` uses `period_eligible_earnings_rao` and `period_start_day`; `maintenance` uses
-`cumulative_eligible_earnings_rao` and `credited_contributions_rao`. A missing field or
-`history_complete` not `true` is a visible refusal, never read as zero. Amounts are whole rao
+`cumulative_eligible_earnings_rao` and `credited_contributions_rao`. V2.2 maintenance also
+requires `cumulative_obligation_rao`: the total of obligations assessed through the same
+completed day, using each day's actual policy and integer rounding, **before** subtracting
+credits. Obtain this from complete validator accounting; do not multiply lifetime earnings
+by today's 10% rate. For example, 100 NOAH earned under 50% plus 100 under 10% means
+60 NOAH due in total; with 20 credited, maintenance advises 40. Existing debt and prepayment
+are preserved. An explicit zero total is allowed; an absent total refuses V2.2 maintenance.
+The tool trusts the supplied records and does not authenticate a JSON file or discover the
+cutover itself. Its generic history-store adapter does not compute daily policy obligations
+and therefore cannot currently support V2.2 maintenance. Percent/custom/fixed modes remain
+available, but a percentage deposit does not prove old debt is settled.
+A missing field or `history_complete` not `true` is a visible refusal, never read as zero. Amounts are whole rao
 (1 NOAH = 1,000,000,000 rao). Unknown field names are refused.
 
 ## 6. Preview, send, status
@@ -172,6 +224,7 @@ Preview calculates and explains. It sends nothing:
 
 ```
 noah-miner --config noah-deposit.ini preview
+noah-miner --obligation 50 --config noah-deposit.ini preview   # only while your validator is on V2.1
 ```
 
 Output shape: a header listing your miner hotkey, your coldkey, the official Ark and the

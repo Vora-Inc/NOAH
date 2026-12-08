@@ -6,10 +6,10 @@ from noah.deposits.assistant.config import EXAMPLE
 from noah.deposits.assistant.evidence import JsonFileEvidence
 from noah.deposits.assistant.session import Services
 
-from .fakes import ARK, COLD, MINER, VAL, FakeChain, FakeKeypair, FakeSource, N
+from .fakes import ARK, COLD, MINER, VAL, FakeChain, FakeKeypair, FakeSource, N, PRIVATE_GENESIS
 
 
-def write(tmp_path, mode="maintenance"):
+def write(tmp_path, mode="maintenance", obligation="50"):
     ev = tmp_path / "e.json"
     ev.write_text(
         json.dumps(
@@ -17,6 +17,7 @@ def write(tmp_path, mode="maintenance"):
                 "through_day": "2026-09-29",
                 "history_complete": True,
                 "cumulative_eligible_earnings_rao": 1000 * N,
+                "cumulative_obligation_rao": 100 * N,
                 "credited_contributions_rao": 300 * N,
                 "period_eligible_earnings_rao": 100 * N,
                 "period_start_day": "2026-09-28",
@@ -25,6 +26,8 @@ def write(tmp_path, mode="maintenance"):
     )
     cfg = tmp_path / "c.ini"
     cfg.write_text(f"""[miner]
+network = private-test
+genesis_hash = {PRIVATE_GENESIS}
 endpoint = ws://node.example:9944
 netuid = 2
 miner_hotkey = {MINER}
@@ -35,8 +38,10 @@ hotkey_name = h
 ark_coldkey = {ARK}
 designated_validator_hotkey = {VAL}
 [deposit]
+native_scoring_policy = private-legacy-50
 mode = {mode}
 reserve_noah = 1
+{"" if obligation is None else "obligation = " + obligation}
 [evidence]
 file = {ev}
 """)

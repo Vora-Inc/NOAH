@@ -91,6 +91,9 @@ def main(argv=None, *, transaction_runner=None, default_config=None):
     common = QuietArgumentParser(add_help=False, allow_abbrev=False)
     common.add_argument('--config', default=default_config or
                         os.environ.get('NOAH_DEPOSIT_CONFIG', 'noah-deposit.ini'))
+    common.add_argument('--obligation', choices=('10', '50'),
+                        help='subnet rule for deposit advice: 50 for current Mainnet V2.1 (default), 10 after your '
+                             'validator activates V2.2')
     settings, remaining = common.parse_known_args(argv)
     # Forward report grammar without changing deposit config or signing rules.
     if remaining and remaining[0] == 'report':
@@ -140,6 +143,10 @@ def main(argv=None, *, transaction_runner=None, default_config=None):
             return signer_main(options)
         if args.command in ('config', 'check-config'):
             config = load_config(path)
+            if settings.obligation is not None:
+                from dataclasses import replace
+                from .amounts import obligation_bp
+                config = replace(config, obligation_bp=obligation_bp(settings.obligation))
             ini=configparser.ConfigParser(interpolation=None)
             ini.read(path)
             mixed_settings=None
@@ -162,6 +169,8 @@ def main(argv=None, *, transaction_runner=None, default_config=None):
             print(json.dumps(result, indent=2, sort_keys=True))
             return 0
         forwarded = ['--config', path]
+        if settings.obligation is not None:
+            forwarded += ['--obligation', settings.obligation]
         if args.command == 'deposit':
             forwarded.append('preview' if args.preview else 'run-once')
             if args.label:

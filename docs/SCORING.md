@@ -10,4 +10,4 @@ prepayment, catch-up and publication behavior, with examples.
 This is source documentation, not proof of live activation. Read the mode and
 policy in a retained calculation and verify its publication on chain.
 [Historical scoring](LEGACY_SCORING.md) remains available to reproduce older records.
-Do not apply its decay or starter rules to ordinary V2 or V2.1 scoring.
+Do not apply its decay or starter rules to ordinary V2, V2.1 or V2.2 scoring.

@@ -598,7 +598,7 @@ selected `NOAH_SCORING_MODE=points-204040-v5` and now uses
 and sets `NOAH_BURN_ALLOCATION_BPS=9800`. These settings are for a separately
 qualified and approved activation; they are not shipping defaults or an
 instruction to enable an installed validator.
-Nonzero burn requires ordinary V2 or V2.1 scoring; the accepted burn values are only `0` and `9800`.
+Nonzero burn requires ordinary V2, V2.1 or V2.2 scoring; the accepted burn values are only `0` and `9800`.
 Burn activation also requires verified effective `RecycleOrBurn=Burn` behavior.
 An explicit raw Burn value follows the existing verification path. An absent
 value qualifies only for exact reviewed runtime 483, 492, 493 or 494 code and V15 metadata,

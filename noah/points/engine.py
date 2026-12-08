@@ -39,6 +39,8 @@ def legacy_shape(raw):
     data.pop("pointsExcludedUids", None)
     data.pop("pointsRules", None)
     data.pop(onboarding.SWITCH_FIELD, None)
+    data.pop(onboarding.OBLIGATION_FIELD, None)
+    data.pop(onboarding.PREDECESSOR_FIELD, None)
     data.pop("pointsMigration", None)
     data.pop("pointsReceipts", None)
     data.pop("pointsHotkeys", None)
@@ -59,6 +61,20 @@ def evaluate(raw):
     )
     if switch_day is not None and rules is None:
         raise ValueError("NOAH credit switch requires ordinary onboarding rules")
+    obligation_day = (
+        onboarding.validate_switch_day(raw[onboarding.OBLIGATION_FIELD])
+        if onboarding.OBLIGATION_FIELD in raw
+        else None
+    )
+    if obligation_day is not None and rules is None:
+        raise ValueError("obligation switch requires ordinary onboarding rules")
+    predecessor_mode = raw.get(onboarding.PREDECESSOR_FIELD)
+    if onboarding.PREDECESSOR_FIELD in raw and predecessor_mode != onboarding.MODE:
+        raise ValueError("invalid direct predecessor")
+    if obligation_day is not None:
+        onboarding.validate_obligation_switch(switch_day, obligation_day, predecessor_mode)
+    elif onboarding.PREDECESSOR_FIELD in raw:
+        raise ValueError("direct predecessor requires an obligation switch")
     excluded = onboarding.excluded(raw) if rules else set()
     if not rules and "pointsExcludedUids" in raw:
         raise ValueError("owner exclusions require ordinary onboarding")
@@ -99,6 +115,8 @@ def evaluate(raw):
             balance=balances.get(miner.uid),
             rules=rules,
             noah_credit_switch_day=switch_day,
+            obligation_switch_day=obligation_day,
+            predecessor_mode=predecessor_mode,
         )
         if miner.uid in excluded:
             state = replace(state, points=0, last_compliant=0)
@@ -130,7 +148,9 @@ def evaluate(raw):
             if ema
             else {}
         ),
-        policy=onboarding.V6_POLICY
+        policy=onboarding.V2_2_POLICY
+        if obligation_day is not None and fixture.eval_day >= obligation_day
+        else onboarding.V6_POLICY
         if switch_day is not None and fixture.eval_day >= switch_day
         else onboarding.POLICY
         if rules
@@ -146,7 +166,17 @@ def evaluate(raw):
     )
 
 
-def replay_state(miner, eval_day, *, cutoff=-2, balance=None, rules=None, noah_credit_switch_day=None):
+def replay_state(
+    miner,
+    eval_day,
+    *,
+    cutoff=-2,
+    balance=None,
+    rules=None,
+    noah_credit_switch_day=None,
+    obligation_switch_day=None,
+    predecessor_mode=None,
+):
     """Pure per-lineage replay, including identities without an active UID.
 
     Days before ``noah_credit_switch_day`` keep the V5 deposit. From that day
@@ -158,6 +188,13 @@ def replay_state(miner, eval_day, *, cutoff=-2, balance=None, rules=None, noah_c
         onboarding.validate_switch_day(noah_credit_switch_day)
         if rules is None:
             raise ValueError("NOAH credit switch requires ordinary onboarding rules")
+    if obligation_switch_day is not None:
+        onboarding.validate_switch_day(obligation_switch_day)
+        if rules is None:
+            raise ValueError("obligation switch requires ordinary onboarding rules")
+        onboarding.validate_obligation_switch(noah_credit_switch_day, obligation_switch_day, predecessor_mode)
+    elif predecessor_mode is not None:
+        raise ValueError("direct predecessor requires an obligation switch")
     state = onboarding.initial_state() if rules else State()
     noah_before = 0
     adjusted = False
@@ -181,6 +218,9 @@ def replay_state(miner, eval_day, *, cutoff=-2, balance=None, rules=None, noah_c
             earned,
             deposit,
             rules=rules,
+            obligation_bps=1000
+            if obligation_switch_day is not None and day >= obligation_switch_day
+            else 5000,
         )
     if eval_day == cutoff and balance is not None:
         state = replace(state, balance=balance)

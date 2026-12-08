@@ -340,11 +340,48 @@ def test_runtime_requires_v2_points_scoring_for_the_split_bonus(tmp_path, monkey
     for mode in ("legacy", "points-402040-v4"):
         with pytest.raises(ReportPublicationRefused, match="requires V2 points scoring"):
             runtime.configure(adapter(), settings(mode))
-    for mode in ("points-204040-v5", "points-204040-v6"):
+    # V2.2 (points-204040-v2-2) keeps V2 maturity/debt state, so the split bonus is allowed.
+    for mode in ("points-204040-v5", "points-204040-v6", "points-204040-v2-2"):
         a = adapter()
         runtime.configure(a, settings(mode))
         assert a.report_gate_enabled and a.report_reward == FORECAST_REWARD
         assert runtime.selected_reward(a, policy["effective_day"]) == FORECAST_REWARD
+
+
+def test_weekly_assignment_gate_accepts_v2_2_with_bonus_20_and_the_split_bonus(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from noah.core import report_runtime as runtime
+    from noah.core import weekly_runtime
+
+    request, *_ = scored("young")
+    policy = dict(request["policy"], schema="noah.weekly-assignment-template/2")
+    policy["eligibility_policy_version"] = runtime.ELIGIBILITY
+    monkeypatch.setattr(runtime, "load_policy", lambda _: policy)
+    bound = []
+    monkeypatch.setattr(weekly_runtime, "bind_template", lambda root, template: bound.append(root))
+
+    def adapter(root):
+        root.mkdir()
+        return SimpleNamespace(netuid=82, _submitted_record_dir=root, _publish_intent=object(),
+                               runner_chain=SimpleNamespace(genesis_hash=lambda: policy["genesis_hash"]))
+
+    def settings(mode, reward):
+        return SimpleNamespace(report_gate_enabled=True, publish_mode="direct", report_gate_policy="p",
+                               report_reward=reward, scoring_mode=mode, weekly_assignments=True)
+
+    for reward in ("bonus-20", FORECAST_REWARD):
+        root = tmp_path / reward
+        a = adapter(root)
+        runtime.configure(a, settings("points-204040-v2-2", reward))
+        assert a.report_gate_enabled and a.weekly_assignments and a.report_reward == reward
+        assert bound[-1] == root
+    # An unsupported mode or reward still stops at the weekly gate before the template is bound.
+    for index, (mode, reward) in enumerate((("points-402040-v4", "bonus-20"), ("legacy", "bonus-20"),
+                                            ("points-204040-v2-2", "gate"))):
+        before = len(bound)
+        with pytest.raises(ReportPublicationRefused, match="weekly assignments require V2 bonus-20"):
+            runtime.configure(adapter(tmp_path / f"refused-{index}"), settings(mode, reward))
+        assert len(bound) == before
 
 
 def test_forecast_points_boundary_is_empty_until_a_source_is_attached():

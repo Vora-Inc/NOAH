@@ -139,7 +139,7 @@ def configure(adapter, settings):
     require(adapter.report_reward in ("gate", "bonus-20", FORECAST_REWARD), "unsupported report reward")
     # The split bonus is defined on V2 maturity/debt state; Legacy has neither.
     require(adapter.report_reward != FORECAST_REWARD
-            or settings.scoring_mode in ("points-204040-v5", "points-204040-v6"),
+            or settings.scoring_mode in ("points-204040-v5", "points-204040-v6", "points-204040-v2-2"),
             "bonus-110-split-v1 requires V2 points scoring")
     if getattr(settings, "forecast_lane_enabled", False) is True:
         # Imported only when the lane is switched on: the forecast modules are
@@ -159,7 +159,7 @@ def configure(adapter, settings):
     adapter.weekly_assignments = weekly
     adapter.weekly_assignment_signing_key_file = getattr(settings, "weekly_assignment_signing_key_file", None)
     if weekly:
-        require(settings.scoring_mode in ("points-204040-v5", "points-204040-v6")
+        require(settings.scoring_mode in ("points-204040-v5", "points-204040-v6", "points-204040-v2-2")
                 and adapter.report_reward in ("bonus-20", FORECAST_REWARD),
                 "weekly assignments require V2 bonus-20")
         from .weekly_runtime import bind_template, signing_pair

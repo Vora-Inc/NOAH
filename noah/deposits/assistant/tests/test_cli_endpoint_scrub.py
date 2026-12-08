@@ -46,7 +46,7 @@ def test_build_services_failure_has_no_url_in_text_or_traceback(monkeypatch, exc
 
 def test_main_prints_the_existing_clean_message_without_the_key(monkeypatch, capsys, tmp_path):
     _fake_library(monkeypatch, InvalidURI)
-    config = types.SimpleNamespace(endpoint=URL)
+    config = types.SimpleNamespace(endpoint=URL, obligation_bp=1000)
     monkeypatch.setattr(cli, "load_config", lambda path: config)
     code = cli.main(
         ["--config", str(tmp_path / "c.ini"), "status"], services_factory=build_services

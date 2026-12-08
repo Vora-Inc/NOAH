@@ -11,10 +11,12 @@ import argparse
 import os
 import sys
 import threading
+from dataclasses import replace
 
 from ...chain.sources import Refusal, connect_scrubbed, endpoint_label
 from ...pathtext import plain_path_text
 from ..live_chain_source import LiveChainSource
+from .amounts import REQUIRED_CONTRIBUTION_BP, obligation_bp, rule_line
 from .config import EXAMPLE, STAKE_POSITION_HELP, WRAPPED_DEPOSIT_NOTICE, load_config
 from .evidence import JsonFileEvidence
 from .ledger import Ledger
@@ -75,6 +77,12 @@ def _parser():
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     p.add_argument("--config", default="noah-deposit.ini")
+    p.add_argument(
+        "--obligation",
+        choices=("10", "50"),
+        help="the subnet rule this advice uses: 50 for current Mainnet V2.1 (default), 10 after your validator "
+        "activates V2.2. Overrides [deposit] obligation in the settings file.",
+    )
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("init-config", help="write an example settings file (never overwrites)")
     preview_parser = sub.add_parser("preview", help="calculate and explain; sends nothing")
@@ -140,14 +148,21 @@ def main(argv=None, services_factory=None):
     if services_factory is None:
         services_factory = build_services
     args = _parser().parse_args(argv)
+    chosen = None if args.obligation is None else obligation_bp(args.obligation)
     if args.command == "init-config":
+        print(rule_line(chosen or REQUIRED_CONTRIBUTION_BP))
         shown = plain_path_text(args.config)
         if os.path.exists(args.config):
             print(f"{shown} already exists; not overwriting.")
             return 1
         try:
             with open(args.config, "w", encoding="utf-8") as handle:
-                handle.write(EXAMPLE)
+                example = EXAMPLE
+                if chosen is not None:
+                    example = example.replace(
+                        f"\nobligation = {REQUIRED_CONTRIBUTION_BP // 100}\n", f"\nobligation = {chosen // 100}\n", 1
+                    )
+                handle.write(example)
         except OSError as error:
             print(f"Could not write the settings file ({type(error).__name__}).")
             return 1
@@ -161,7 +176,15 @@ def main(argv=None, services_factory=None):
         return 0
     config = None
     try:
-        config = load_config(args.config)
+        try:
+            config = load_config(args.config)
+        except Refusal:
+            # Still say which rule applies before explaining the stop.
+            print(rule_line(chosen or REQUIRED_CONTRIBUTION_BP))
+            raise
+        if chosen is not None:
+            config = replace(config, obligation_bp=chosen)
+        print(rule_line(config.obligation_bp))
         return _run(args, config, services_factory)
     except Refusal as refusal:
         print(f"Stopped.\n  Why: {refusal}")

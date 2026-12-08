@@ -239,7 +239,7 @@ def test_purchase_ini_validation_and_installed_cli(tmp_path,capsys):
     from noah.deposits.assistant import miner_cli, config_edit
     from .test_cli import write
     path=Path(write(tmp_path,'fixed'))
-    text=path.read_text().replace('[miner]','[miner]\nnetwork = private-test\ngenesis_hash = 0x'+'b'*64).replace('mode = fixed','mode = fixed\namount_noah = 0.0000001')
+    text=path.read_text().replace('genesis_hash = 0x'+'9'*64,'genesis_hash = 0x'+'b'*64).replace('mode = fixed','mode = fixed\namount_noah = 0.0000001')
     text += '\n[purchase]\n'+'\n'.join(f'{k} = {"true" if v is True else v}' for k,v in asdict(settings()).items())+'\n'
     path.write_text(text)
     assert config_edit.validate_ini(path)
@@ -254,3 +254,24 @@ def test_purchase_ini_validation_and_installed_cli(tmp_path,capsys):
     assert forwarded==[['--config',str(path),'purchase-deposit','--label','example','--preview']]
     path.write_text(text+'\n[mixed]\nforeign_netuid = 4\n')
     with pytest.raises(Refusal):config_edit.validate_ini(path)
+
+
+@pytest.mark.parametrize('native',[0,100])
+def test_pre_guard_purchase_journal_status_preserves_absent_policy(rig,native):
+    from noah.deposits.assistant.signer import digest
+    from noah.deposits.assistant.purchase_signer import bindings
+    r,s,j,a=rig
+    r.config=replace(r.config,amount_rao=native)
+    a.config=r.config
+    assert run(r,s,j,a)['delivery_complete']
+    # Actual published main 6337694 had neither policy field.
+    old=asdict(r.config);old.pop('native_scoring_policy');old.pop('obligation_bp')
+    historical=digest({'config':old,'purchase':asdict(s)})
+    row=j.workflows()[0];row['binding']=historical;j.save(row)
+    r.config=replace(r.config,native_scoring_policy=None);a.config=r.config
+    sent=len(r.chain.submitted);opened=r.signer_calls
+    assert historical in bindings(SimpleNamespace(config=r.config,purchase=s))
+    assert historical not in bindings(SimpleNamespace(config=replace(r.config,obligation_bp=1000),purchase=s))
+    assert historical not in bindings(SimpleNamespace(config=replace(r.config,native_scoring_policy='private-legacy-50'),purchase=s))
+    assert run(r,s,j,a,status=True)['delivery_complete']
+    assert len(r.chain.submitted)==sent and r.signer_calls==opened

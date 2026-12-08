@@ -1748,6 +1748,10 @@ class ChainAdapter:
                     fixture["pointsExcludedUids"] = sorted(self.owner_uids())
                 if getattr(points, "v6", False) and day >= points.switch_day:
                     fixture["pointsNoahCreditSwitchDay"] = points.switch_day
+                if getattr(points, "v2_2", False) and day >= points.obligation_switch_day:
+                    fixture["pointsObligationSwitchDay"] = points.obligation_switch_day
+                    if getattr(points, "direct_v2_2", False):
+                        fixture["pointsPredecessorMode"] = "points-204040-v5"
                 if getattr(points, "amended", False):
                     from ..points.receipts import from_evidence
                     fixture["pointsReceipts"] = from_evidence(self._foreign_valuation_evidence, ema=getattr(points, "ema", False))
@@ -1848,7 +1852,7 @@ class ChainAdapter:
         mode = getattr(self, "scoring_mode", "legacy")
         manifest = points.manifest if points is not None else None
         profile_snapshot = load_parameters_snapshot()
-        if getattr(points, "v6", False):
+        if getattr(points, "v6", False) or getattr(points, "v2_2", False):
             manifest = points.manifest_for_day(day)
             mode = manifest["scoring_mode"]
             if day < points.switch_day:
@@ -1941,7 +1945,7 @@ class ChainAdapter:
         bps = getattr(self, "burn_allocation_bps", 0)
         if bps == 0 or not any(vector.values()):
             return vector
-        if getattr(self, "scoring_mode", None) not in ("points-204040-v5", "points-204040-v6"):
+        if getattr(self, "scoring_mode", None) not in ("points-204040-v5", "points-204040-v6", "points-204040-v2-2"):
             raise PublicationRefused("nonzero burn allocation requires V2")
         if self._calculation_reference is None or self._submitted_record_dir is None:
             raise PublicationRefused("burn allocation requires the retained pre-burn calculation")

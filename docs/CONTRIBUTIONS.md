@@ -59,8 +59,8 @@ An unnamed deposit receives no mining credit.
 ## Ordinary onboarding and ongoing contributions
 
 Under ordinary scoring, a new miner starts with 0.2 points and no
-entry deposit or starter pool. Its actual earnings create the 50% contribution
-obligation the next UTC day. Qualifying foreign alpha and root TAO can satisfy it. From November 24, 2026
+entry deposit or starter pool. Its actual earnings create the contribution
+obligation the next UTC day (V2.1 days: 50% obligation, bonus 0 at 50% / 40 at 75%. From the V2.2 switch day: 10% obligation, bonus 0 at 10% / 40 at 15%). Qualifying foreign alpha and root TAO can satisfy it. From November 24, 2026
 at 00:00 UTC, V2.1 gives SN82 NOAH deposits zero miner credit and no deposit
 penalty. Existing prepaid balances carry forward. Read [ordinary scoring](ORDINARY_SCORING.md)
 for conversion, bonuses, prepayment, debt and catch-up rules.

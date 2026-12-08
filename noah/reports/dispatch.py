@@ -22,7 +22,7 @@ def dispatch(role, args):
     env = dict(os.environ)
     env.pop("PYTHONPATH", None)
     env.pop("PYTHONHOME", None)
-    return subprocess.call([worker, "-I", "-m", "noah.reports.cli", role, *args], env=env)
+    return subprocess.call([worker, "-I", "-B", "-m", "noah.reports.cli", role, *args], env=env)
 
 
 def validator_main(argv=None):

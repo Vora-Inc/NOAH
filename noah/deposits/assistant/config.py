@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from ...chain.ss58 import NotAnAddress, public_key_of
 from ...pathtext import plain_path_text
-from .amounts import MODES, SUGGESTED_PERCENT, DepositRefused, parse_noah
+from .amounts import MODES, REQUIRED_CONTRIBUTION_BP, SUGGESTED_PERCENT, DepositRefused, obligation_bp, parse_noah
 
 _SECRETISH = ("mnemonic", "seed", "secret", "private", "password", "phrase", "recovery")
 
@@ -93,9 +93,16 @@ ark_coldkey = ARK_ADDRESS
 designated_validator_hotkey = ARK_VALIDATOR_HOTKEY_ADDRESS
 
 [deposit]
+# Standard NOAH scoring transfers are unavailable on Mainnet/Public Testnet and V2.2.
+# No public creditable foreign/root send route is provided by this helper.
+# Do not add a private test policy to bypass this refusal.
+# obligation: 50 for current Mainnet V2.1 (default); select 10 only after V2.2 activation.
+# --obligation on the command line overrides this.
+obligation = 50
 # mode: custom | fixed | percent | maintenance
 mode = percent
-percent = 50
+# percent: leave unset to send exactly your obligation; set it only to choose another share.
+# percent = 50
 # amount_noah = 5
 # cap_noah = 20
 # minimum_noah = 0.5
@@ -146,6 +153,8 @@ class AssistantConfig:
     assignment_signer_public_key: str = None
     report_proxy_address: str = None
     late_joiner_assignments: bool = False
+    obligation_bp: int = REQUIRED_CONTRIBUTION_BP
+    native_scoring_policy: str = None
 
 
 def _address(value, what):
@@ -240,6 +249,12 @@ def load_config(path, environ=None):
         raw = get("deposit", key)
         return None if raw is None or not raw.strip() else parse_noah(raw, key)
 
+    native_policy = get("deposit", "native_scoring_policy") or None
+    if native_policy not in (None, "private-legacy-50"):
+        raise DepositRefused("native_scoring_policy supports only explicit private-legacy-50 testing.", "config")
+    raw_obligation = get("deposit", "obligation")
+    obligation = (REQUIRED_CONTRIBUTION_BP if raw_obligation is None or not raw_obligation.strip()
+                  else obligation_bp(raw_obligation))
     percent_bp = None
     raw_percent = get("deposit", "percent")
     if raw_percent is not None and raw_percent.strip():
@@ -307,6 +322,8 @@ def load_config(path, environ=None):
         assignments_url=(get("report", "assignments_url") or None),
         assignment_signer_public_key=assignment_key,
         late_joiner_assignments=(get("report", "late_joiner_assignments", "false") or "false").strip().lower() == "true",
+        obligation_bp=obligation,
+        native_scoring_policy=native_policy,
     )
 
 
@@ -318,3 +335,16 @@ __all__ = [
     "WRAPPED_DEPOSIT_NOTICE",
     "STAKE_POSITION_HELP",
 ]
+
+
+def binding_config(config):
+    """Preserve published legacy-50 identities; bind every changed policy."""
+    from dataclasses import asdict
+    result = asdict(config)
+    # Published main 6337694 predates both policy fields. Its obligation was
+    # always 50%; only that exact integer retains the historical identity.
+    if type(result.get('obligation_bp')) is int and result['obligation_bp'] == 5000:
+        result.pop('obligation_bp')
+    if result.get('native_scoring_policy') is None:
+        result.pop('native_scoring_policy', None)
+    return result

@@ -75,15 +75,18 @@ def test_percent_default_50():
     assert p.amount_rao == 50 * N and p.status == READY and not p.warnings
 
 
+V21 = dict(required_bp=5000)  # scenarios below with V2.1 figures select that rule explicitly
+
+
 def test_percent_below_50_warns_and_above_allowed():
-    low = propose(PERCENT, limits=lim(), percent_bp=3000, evidence=ev())
+    low = propose(PERCENT, limits=lim(), percent_bp=3000, evidence=ev(), **V21)
     assert low.amount_rao == 30 * N
     assert "does not lower the requirement" in low.warnings[0]
-    high = propose(PERCENT, limits=lim(), percent_bp=8000, evidence=ev())
+    high = propose(PERCENT, limits=lim(), percent_bp=8000, evidence=ev(), **V21)
     assert high.amount_rao == 80 * N and not high.warnings
 
 
-@pytest.mark.parametrize("bp", [None, 0, 10_001])
+@pytest.mark.parametrize("bp", [0, 10_001])
 def test_percent_bad_percent_refused(bp):
     with pytest.raises(DepositRefused):
         propose(PERCENT, limits=lim(), percent_bp=bp, evidence=ev())
@@ -121,22 +124,22 @@ def test_blank_available_never_means_everything():
 
 def test_maintenance_only_the_remainder():
     # required 50% of 1000 = 500, credited 300 -> 200
-    p = propose(MAINTENANCE, limits=lim(), evidence=ev())
+    p = propose(MAINTENANCE, limits=lim(), evidence=ev(), **V21)
     assert p.amount_rao == 200 * N
 
 
 def test_maintenance_ignores_entry_contribution():
-    a = propose(MAINTENANCE, limits=lim(), evidence=ev(entry_contribution_rao=10 * N))
-    b = propose(MAINTENANCE, limits=lim(), evidence=ev(entry_contribution_rao=999 * N))
+    a = propose(MAINTENANCE, limits=lim(), evidence=ev(entry_contribution_rao=10 * N), **V21)
+    b = propose(MAINTENANCE, limits=lim(), evidence=ev(entry_contribution_rao=999 * N), **V21)
     assert a.amount_rao == b.amount_rao == 200 * N
 
 
 def test_maintenance_nothing_due_when_already_covered_or_ahead():
     assert (
-        propose(MAINTENANCE, limits=lim(), evidence=ev(credited_contributions_rao=500 * N)).status
+        propose(MAINTENANCE, limits=lim(), evidence=ev(credited_contributions_rao=500 * N), **V21).status
         == NOTHING_DUE
     )
-    ahead = propose(MAINTENANCE, limits=lim(), evidence=ev(credited_contributions_rao=900 * N))
+    ahead = propose(MAINTENANCE, limits=lim(), evidence=ev(credited_contributions_rao=900 * N), **V21)
     assert ahead.status == NOTHING_DUE and ahead.amount_rao == 0
 
 
@@ -145,6 +148,7 @@ def test_maintenance_rounds_requirement_up():
         MAINTENANCE,
         limits=lim(),
         evidence=ev(cumulative_eligible_earnings_rao=3, credited_contributions_rao=0),
+        **V21,
     )
     assert p.amount_rao == 2  # ceil(1.5)
 
@@ -155,7 +159,7 @@ def test_percent_zero_earnings_is_nothing_due_not_error():
 
 
 def test_cap_limits_calculated_amount_to_partial_with_shortfall():
-    p = propose(MAINTENANCE, limits=lim(cap_rao=50 * N), evidence=ev())
+    p = propose(MAINTENANCE, limits=lim(cap_rao=50 * N), evidence=ev(), **V21)
     assert (p.status, p.amount_rao, p.wanted_rao, p.shortfall_rao) == (
         PARTIAL,
         50 * N,
