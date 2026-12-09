@@ -44,7 +44,7 @@ and report workers at the same local path and public key.
 ```dotenv
 NOAH_RUNTIME_APPROVALS=/etc/noah-runtime-compatibility/registry.approvals
 NOAH_RUNTIME_APPROVAL_KEY=<trusted-ed25519-public-key-hex>
-NOAH_RUNTIME_APPROVAL_URL=https://releases.example.test/runtime-approvals
+NOAH_RUNTIME_APPROVAL_URL=https://raw.githubusercontent.com/Vora-Inc/NOAH/main/runtime-approvals/finney.approvals
 ```
 
 Run this command once to verify the feed, then use the host scheduler to run

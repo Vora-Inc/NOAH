@@ -32,7 +32,7 @@
     },
     ".github/workflows/checks.yml": {
       "mode": "100644",
-      "sha256": "c8040c7be6e15e6288f0577e1faedc69df84f4db01f1b7b93a96b1b3c0a3ea32"
+      "sha256": "4e32829300a65581b7019bda8885e7faaebdf5664d0cee6d7d776da7234353b0"
     },
     ".github/workflows/dependency-audit.yml": {
       "mode": "100644",
@@ -180,7 +180,7 @@
     },
     "docs/RUNTIME_COMPATIBILITY.md": {
       "mode": "100644",
-      "sha256": "ca7b16845593552e74d94281f81b251029fd49438536cb02543342f61beb9edd"
+      "sha256": "04dcc92bfed8d1a71fe196a203946f5cd57573c24da90b638f12d32187aedc89"
     },
     "docs/SCORING.md": {
       "mode": "100644",
@@ -2889,6 +2889,10 @@
     "report-wallet-constraints.txt": {
       "mode": "100644",
       "sha256": "b64c04d9c70112067b341bea8cdbbb374a3ecd3cb48f9ed6fcb7edf10328a558"
+    },
+    "runtime-approvals/finney.approvals": {
+      "mode": "100644",
+      "sha256": "091b8bc980a0541954e3a22733d51e7fa10ef9650f811653bab1b50daf436e62"
     },
     "scripts/build_verification_bundle.py": {
       "mode": "100644",
