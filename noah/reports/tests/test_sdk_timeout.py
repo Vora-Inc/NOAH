@@ -201,12 +201,22 @@ def test_broadcast_timeout_retains_unknown_journal_without_resigning(monkeypatch
         signed.append(True)
         tx_hash,_=original(*args)
         return tx_hash,GenericExtrinsic(data=ScaleBytes('0x0000'))
+    timed_out=[]
     def broadcast(handle):
         sent.append(True)
-        return sdk.submit_extrinsic(handle,wait_for_inclusion=True)
+        # Bound real transport I/O, not durable journal setup/recovery.
+        with watchdog():
+            try:
+                return sdk.submit_extrinsic(handle,wait_for_inclusion=True)
+            except ReportRpcTimeout:
+                timed_out.append(True)
+                raise
     chain.sign=sign;chain.broadcast=broadcast
-    with watchdog(),pytest.raises(SubmitError,match='outcome unknown'):
+    with pytest.raises(SubmitError,match='outcome unknown'):
         _commit(tmp_path,chain)
+    # SubmitError also wraps arbitrary broadcast errors: a watchdog assertion
+    # must not masquerade as the expected typed transport timeout.
+    assert timed_out==[True]
     journal=json.loads((tmp_path/'evidence/commit.journal').read_text())
     assert journal['state']=='unresolved' and journal['extrinsic_hash']
     with pytest.raises(SubmitError,match='outcome unknown'):
