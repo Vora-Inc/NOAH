@@ -180,7 +180,7 @@
     },
     "docs/RUNTIME_COMPATIBILITY.md": {
       "mode": "100644",
-      "sha256": "04dcc92bfed8d1a71fe196a203946f5cd57573c24da90b638f12d32187aedc89"
+      "sha256": "8e4f8936d731d9cc6d82ecb145143b2fb29c54f70ec23b19a46f638de23360a5"
     },
     "docs/SCORING.md": {
       "mode": "100644",
@@ -1952,11 +1952,11 @@
     },
     "noah/reports/backing/commitment_quota.py": {
       "mode": "100644",
-      "sha256": "7b255625ecc20c8be3f59c15b0160251453e65815e45eb74c5b40993a569ce06"
+      "sha256": "8418c2fdf8b7267caca163e3057eff24ab927d025c8ac58d99618797a6a00477"
     },
     "noah/reports/backing/constants.py": {
       "mode": "100644",
-      "sha256": "221b0f78e3f584f4351e04eed98587538390ff6c0ac6c41f2bb9ad0e000c2708"
+      "sha256": "7816713470fb16c095ecd07d8dfc13cddb8d34e3cc149cc1234349fd1abc3e87"
     },
     "noah/reports/backing/deposit_index.py": {
       "mode": "100644",
@@ -2328,7 +2328,7 @@
     },
     "noah/reports/tests/test_commitment_quota.py": {
       "mode": "100644",
-      "sha256": "88e8e054cad3ca4699f50ed01a010bfe343fa409b1512472996092f4e22c13ee"
+      "sha256": "acaf3989d08842e634ae48572ae5eaae2fceb011a74eede0bd9f25ae033054db"
     },
     "noah/reports/tests/test_context_commitment.py": {
       "mode": "100644",
@@ -2336,7 +2336,7 @@
     },
     "noah/reports/tests/test_coverage_evidence.py": {
       "mode": "100644",
-      "sha256": "2d8bb05518630a635612f4b0aa830230e6c6ca49852e4aa7980e59190c70b994"
+      "sha256": "91b62fbeba6635ac0f54633e6650bb1c980027a3932363fa88501f6a5237074d"
     },
     "noah/reports/tests/test_engine_arithmetic.py": {
       "mode": "100644",

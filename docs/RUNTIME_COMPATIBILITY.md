@@ -5,6 +5,10 @@ software update. An approval binds the chain genesis, spec version, transaction
 version, exact WASM hash, V15 metadata digest, upstream source commit and the
 reviewed capabilities. Existing packaged qualifications remain usable.
 
+The report tool bundles the reviewed Finney runtime 499 WASM and source pins,
+including stake coverage and commitment quota. Runtime 499 reports need no feed
+configuration. The optional signed feed below supports later reviewed runtimes.
+
 Set `NOAH_RUNTIME_APPROVAL_KEY` to the trusted Ed25519 public key as 64 lowercase
 hex digits. Set `NOAH_RUNTIME_APPROVALS` to the locally installed regular approval file.
 Use a direct path beneath your home, working directory, standard temporary
@@ -85,3 +89,12 @@ Use `0x` for genesis and WASM hashes. Use lowercase hex without a prefix for
 metadata and source commit. Sort rows by genesis and numeric spec. Sort
 capabilities alphabetically with commas between them. Available capabilities
 are `burn`, `ema`, `reports`, `token` and `weights`. EMA requires token approval.
+
+## Locate the report implementation
+
+From the public repository root, match the full path when locating the backing
+implementation (`-name` only matches a basename):
+
+```sh
+find noah -type f -path '*/reports/backing/*' \( -name 'constants.py' -o -name 'commitment_quota.py' \)
+```
