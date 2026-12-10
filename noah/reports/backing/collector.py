@@ -97,6 +97,7 @@ def collect(round_contract: dict, urls: list[str], out_dir: Path, hotkeys: list[
 
 
 def _collect(substrate, endpoint, urls, round_contract, out_dir, hotkeys, clock, *, chain_source=None, history_checkpoint=None, prior_responses=None, history_dir=None, evaluation=None, evaluation_ancestor_limit=None, budget=None, shared_window=None, capture_window=False, shared_engine=None, mining_netuid_filter=None, replay_coverage_method=None):
+    from ..adjudication_contract import MAX_REPORT_WINDOW_BLOCKS
     from .protocol.preimage import REPORT_POLICY
     report_only = round_contract["eligibility_policy_version"] == REPORT_POLICY
     if report_only and any(value is not None for value in (history_checkpoint, prior_responses, history_dir)):
@@ -155,7 +156,7 @@ def _collect(substrate, endpoint, urls, round_contract, out_dir, hotkeys, clock,
             # A supplied checkpoint that does not match is not a reason to scan from genesis.
             blocks, walk_errors = [], [checkpoint_error]
         else:
-            blocks, walk_errors = _walk(substrate, head, stop=stop, max_blocks=10001 if report_only else None)
+            blocks, walk_errors = _walk(substrate, head, stop=stop, max_blocks=MAX_REPORT_WINDOW_BLOCKS if report_only else None)
         if evaluation is not None and blocks:
             boundary = blocks[-1]
             if (boundary['hash'] != '0x' + evaluation['block_hash']

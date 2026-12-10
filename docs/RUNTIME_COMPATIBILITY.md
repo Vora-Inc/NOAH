@@ -7,28 +7,36 @@ reviewed capabilities. Existing packaged qualifications remain usable.
 
 The report tool bundles the reviewed Finney runtime 499 WASM and source pins,
 including stake coverage and commitment quota. Runtime 499 reports need no feed
-configuration. The optional signed feed below supports later reviewed runtimes.
+configuration. The signed feed below supplies the other runtime consumers and later reviewed runtimes.
 
-Set `NOAH_RUNTIME_APPROVAL_KEY` to the trusted Ed25519 public key as 64 lowercase
-hex digits. Set `NOAH_RUNTIME_APPROVALS` to the locally installed regular approval file.
-Use a direct path beneath your home, working directory, standard temporary
-directory, or one of `/etc`, `/opt`, `/run`, `/srv` and `/var`.
-The runtime does not follow symlink aliases for operator files.
-Obtain the public key from the release operator through a trusted channel.
-Treat the file and download URL as untrusted until signature verification passes.
-Use the validator or isolated report runtime for imports that need PyCryptodome.
-The public key is for runtime approval only and is independent of miner and
-validator wallets.
+The report tool also bundles the reviewed Finney runtime 501 WASM and source
+pins, including stake coverage and commitment quota. Runtime 501 reports need
+transaction version 3 and no feed configuration. Spec 500 was never live on
+Finney; 499 was followed directly by 501.
 
-Install a cached registry atomically from an approved source with the same key
-configured on the client. This example reads a downloaded file.
+## Install the reviewed Finney registry
+
+This release supplies signed approvals for Finney 497, 498, 499 and **501 / transaction version 3**, covering `burn`, `ema`, `reports`, `token` and `weights`. Bundled report pins cover the report tool; validator weights and token/EMA/burn consumers must also configure this signed registry.
+
+The actual public Ed25519 verification value is distributed in [finney-public-key.txt](../runtime-approvals/finney-public-key.txt). It is independent of miner and validator wallets. The SHA-256 fingerprint of its decoded 32 bytes is `c6703e557d01f4276e406c24ae01457c2d4ce3531f9e8fe01ec9a45d84573f89`. Check that fingerprint against your trusted release channel before first use; a download URL alone does not establish trust.
+
+From the public repository root, use the validator interpreter or isolated report interpreter, which supplies PyCryptodome. Choose a directory owned by the refresh-job user:
 
 ```sh
-python -m noah.chain.runtime_upgrade install \
+export NOAH_RUNTIME_APPROVAL_KEY="$(cat runtime-approvals/finney-public-key.txt)"
+export NOAH_RUNTIME_APPROVALS="$HOME/.local/share/noah/runtime-approvals/finney.approvals"
+mkdir -p "$(dirname "$NOAH_RUNTIME_APPROVALS")"
+python -B -m noah.chain.runtime_upgrade install \
   --path "$NOAH_RUNTIME_APPROVALS" \
   --key "$NOAH_RUNTIME_APPROVAL_KEY" \
-  --file /path/to/downloaded-approvals
+  --file runtime-approvals/finney.approvals
 ```
+
+The verifier must report `installed` with four entries for this release. The signed registry SHA-256 is `e9717d9ae5b0151306fc8f3fa6a33a8d109ab24a4a785266780e489a6a930fbb`. The installer rejects a bad signature or any update that removes or changes an existing qualification.
+
+Use an absolute regular path with no symlink aliases. Keep both environment variables available to miner/report processes. Add those same two resolved values to the validator settings file if it starts with `--env`; shell exports do not override that file. Give Python and TypeScript verifiers the same path and key. The file and download URL remain untrusted until signature verification succeeds.
+
+The direct HTTPS feed is `https://raw.githubusercontent.com/Vora-Inc/NOAH/main/runtime-approvals/finney.approvals`. To install from it instead of the packaged file, replace `--file runtime-approvals/finney.approvals` with `--url` and that URL. Keep historical approvals with retained proof evidence.
 
 `--url` accepts an HTTPS endpoint without redirects. A failed fetch or a signed
 document that drops an existing approval leaves the previous file in place.
@@ -45,10 +53,14 @@ while retaining prior entries for historical replay.
 Give the refresh job a dedicated settings file and point the miner, validator,
 and report workers at the same local path and public key.
 
-```dotenv
-NOAH_RUNTIME_APPROVALS=/etc/noah-runtime-compatibility/registry.approvals
-NOAH_RUNTIME_APPROVAL_KEY=<trusted-ed25519-public-key-hex>
+With the two exports above still set, create a separate three-setting refresh file. This resolves the home path before writing; the settings parser does not expand shell variables inside a saved file.
+
+```sh
+cat > runtime-sync.env <<EOF
+NOAH_RUNTIME_APPROVALS=$NOAH_RUNTIME_APPROVALS
+NOAH_RUNTIME_APPROVAL_KEY=$NOAH_RUNTIME_APPROVAL_KEY
 NOAH_RUNTIME_APPROVAL_URL=https://raw.githubusercontent.com/Vora-Inc/NOAH/main/runtime-approvals/finney.approvals
+EOF
 ```
 
 Run this command once to verify the feed, then use the host scheduler to run
@@ -56,7 +68,7 @@ it every five minutes. Use the isolated report interpreter on miner hosts or
 the validator interpreter on validator hosts.
 
 ```sh
-python -B -m noah.chain.runtime_upgrade sync --env /path/to/runtime-sync.env
+python -B -m noah.chain.runtime_upgrade sync --env runtime-sync.env
 ```
 
 Keep write access to the registry directory with the refresh job owner. For

@@ -11,6 +11,8 @@ Read [Legacy scoring](LEGACY_SCORING.md) for the default mode and
 `./scripts/install.sh`; `.env.validator.mainnet.example` is a placeholder example,
 not a ready-to-run production file. Never commit a filled file or signing material.
 
+For Finney runtime 501, install the [signed runtime approvals](RUNTIME_COMPATIBILITY.md#install-the-reviewed-finney-registry) and add the actual verification key and local registry path to your validator settings before starting. This supplies runtime compatibility without changing the selected scoring policy.
+
 ## Shipping defaults
 
 The release ships with `NOAH_SCORING_MODE=legacy`, empty `NOAH_POINTS_POLICY`,

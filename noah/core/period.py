@@ -7,11 +7,20 @@ reported as unverified. The live adapter's ability to perform that check must be
 assessed separately from this orchestration."""
 
 from ..runtime_events import call as event_call
+from ..chain.live import ReadTransportUnavailable
 from .settings import SettingsError
 
 
 class PeriodRefused(SettingsError):
     """The period was not published, and the reason is named."""
+
+
+class IngestionTemporarilyUnavailable(PeriodRefused):
+    """Only the ingestion stage failed; no scoring or transaction preparation ran."""
+
+    def __init__(self, height):
+        self.height = height
+        super().__init__(f"temporary transport outage while ingesting height {height}; nothing submitted")
 
 
 class AlreadyPublished(SettingsError):
@@ -85,6 +94,8 @@ def run_period(chain):
     try:
         observations = event_call("validator", "validator.ingestion", chain.read, height,
                                   event_fields={"height": height})
+    except ReadTransportUnavailable as error:
+        raise IngestionTemporarilyUnavailable(height) from error
     except Exception as error:
         raise PeriodRefused(
             f"the chain could not be read at height {height} ({type(error).__name__}: {error}). "

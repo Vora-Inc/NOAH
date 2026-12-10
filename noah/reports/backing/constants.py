@@ -7,7 +7,7 @@ VERSION = "0.1.0"
 # signed calculation identity are unchanged. Legacy is retained replay only.
 COVERAGE_LEGACY = "alpha-out-v1"
 COVERAGE_STAKED_V2 = "total-alpha-staked-v2"
-STAKED_COVERAGE_SPECS = frozenset({483, 492, 493, 494, 495, 497, 498, 499})
+STAKED_COVERAGE_SPECS = frozenset({483, 492, 493, 494, 495, 497, 498, 499, 501})
 
 # Public Ark coldkey. SS58 prefix 42. Not a secret.
 ARK_SS58 = "5EL1nNebm9e3iKBz3G8vELKYqYVWN4iyda8a79esydKBsba3"
@@ -33,6 +33,7 @@ SUBTENSOR_495_PIN = "e536e6bf4bfa58f1ec4506dff0147e1f9b1c1900"
 SUBTENSOR_497_PIN = "24e1fc7b12ea7ce9d390925dac602ba961997824"
 SUBTENSOR_498_PIN = "24df82f16984c684f0380344c27c3715995cb1dd"
 SUBTENSOR_499_PIN = "3efc1d78cd9f64f8e27a40cada82669295782f5f"
+SUBTENSOR_501_PIN = "5e9fae3aaddeb94f1501307b49ec7f4edede1bfb"
 
 # Reviewed runtime 483 adapter, restricted to the official release code.
 # Other chains/code with that spec number are not implicitly compatible.
@@ -58,6 +59,9 @@ RUNTIME_497_CODE_HASH = "0x1ef826aebed0d77300b7da09d4e3b23ad507317d72c8c01d82753
 RUNTIME_498_CODE_HASH = "0x40d46b2ecf0242659b043822302ba9a9932ef7839bf65ef349706747c911121d"
 # Official v499; identical identity to the published signed Finney reports approval.
 RUNTIME_499_CODE_HASH = "0x394fd5613fb6a726d1c9814e71db722921d5ecffc91bc815a0e8cfbf28a5789c"
+# Official v501 tag 5e9fae3a. Live Finney code from setCode block 9693957.
+# Spec 500 was never live. Quota requires transaction version 3.
+RUNTIME_501_CODE_HASH = "0x5d6b4485af2db94738d748cbd66a01667e79cc4eb8ea62925b3dddac5c836902"
 RUNTIME_CODE_PINS = {
     483: RUNTIME_483_CODE_HASH,
     491: RUNTIME_491_CODE_HASH,
@@ -68,6 +72,7 @@ RUNTIME_CODE_PINS = {
     497: RUNTIME_497_CODE_HASH,
     498: RUNTIME_498_CODE_HASH,
     499: RUNTIME_499_CODE_HASH,
+    501: RUNTIME_501_CODE_HASH,
 }
 
 MINIMUM_RESERVE = 1_000_000

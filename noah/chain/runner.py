@@ -126,6 +126,17 @@ class _ParentBlockOwnerSource:
         return self._chain.owner_at(hotkey=hotkey, block=self._parent_block, block_hash=block_hash)
 
 
+
+def _collection_progress(store, chain, day, first, last, *, netuid, ark,
+                         validator, holding_stride, read_collateral, attribute_deposits):
+    from .collection import CollectionProgress
+    return CollectionProgress(store, chain, day, first, last, {
+        "version": 1, "genesis": chain.genesis_hash(), "netuid": netuid,
+        "ark": ark, "validator": validator, "holding_stride": holding_stride,
+        "read_collateral": read_collateral, "attribute_deposits": attribute_deposits,
+    })
+
+
 def run_day(
     store,
     chain,
@@ -175,11 +186,20 @@ def run_day(
                     raise RunRefused(
                         "completed-day holding repair range differs from stored history"
                     )
+                # Completion alone cannot prove the registered cohort. Reuse
+                # only matching per-wallet proofs; _sample_holdings still reads
+                # the current historical cohort and checks each sample's hash/time.
+                progress = (_collection_progress(
+                    store, chain, day, from_block, to_block, netuid=netuid,
+                    ark=ark_coldkey, validator=designated_validator_hotkey,
+                    holding_stride=holding_stride, read_collateral=read_collateral,
+                    attribute_deposits=attribute_deposits,
+                ) if progressive else None)
                 _sample_holdings(
                     store, chain, day, from_block, to_block, holding_stride,
                     chain.head_block(), provenance, None,
                     designated_validator_hotkey=designated_validator_hotkey,
-                    sample_registered=True,
+                    sample_registered=True, progress=progress,
                 )
             # Receipt/event collection is already complete. Legacy resumes do
             # no reads; starter resumes also verify the wider holding cohort.
@@ -197,13 +217,12 @@ def run_day(
         # when may_resume=False bypasses the completed-day shortcut.
         if progressive and not needs_rescan:
             if may_resume:
-                from .collection import CollectionProgress
-                progress = CollectionProgress(store, chain, day, from_block, to_block, {
-                    "version": 1, "genesis": chain.genesis_hash(), "netuid": netuid,
-                    "ark": ark_coldkey, "validator": designated_validator_hotkey,
-                    "holding_stride": holding_stride, "read_collateral": read_collateral,
-                    "attribute_deposits": attribute_deposits,
-                })
+                progress = _collection_progress(
+                    store, chain, day, from_block, to_block, netuid=netuid,
+                    ark=ark_coldkey, validator=designated_validator_hotkey,
+                    holding_stride=holding_stride, read_collateral=read_collateral,
+                    attribute_deposits=attribute_deposits,
+                )
             for boundary in (from_block, to_block):
                 if store.day_of(_block_time(chain, boundary, None)) != day:
                     raise RunRefused("progressive range crosses its UTC day")

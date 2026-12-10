@@ -7,7 +7,7 @@ are recomputed. Package/1 remains the historical producer/replay path.
 from pathlib import Path
 import shutil
 
-from .adjudication_contract import require
+from .adjudication_contract import MAX_REPORT_WINDOW_BLOCKS, require
 from .assignments import MAX_ROUNDS
 from .artifacts import bytes_sha256, canonical_bytes
 from .common import digest
@@ -62,7 +62,7 @@ def expected_members(request, *, version=2, root=None):
             names.update(prefix + label + '/collection/' + item for item in COLLECTION)
     require(len(names) <= LIMITS.members + 1, 'semantic shared member limit')
     count = request['evaluation']['block_number'] - request['policy']['required_rounds'][0]['block_number'] + 1
-    require(0 < count <= 10001, 'shared report-window block limit')
+    require(0 < count <= MAX_REPORT_WINDOW_BLOCKS, 'shared report-window block limit')
     return names
 
 

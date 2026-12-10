@@ -27,6 +27,7 @@ before signing a transaction.
 | Reproduce a published score | [Score verification](docs/VERIFYING_SCORES.md) |
 | Review the validator | [Validator guide](docs/VALIDATOR_QUICKSTART.md) |
 | Find miner/validator commands | [Command guide](docs/COMMANDS.md) |
+| Configure Finney 501 runtime approvals | [Runtime compatibility](docs/RUNTIME_COMPATIBILITY.md) |
 | Review optional miner reports | [Miner reports](docs/REPORTS.md) |
 | Run repository checks | [Testing](docs/TESTING.md) |
 | Trace the implementation | [Architecture and review map](docs/REVIEW.md) |

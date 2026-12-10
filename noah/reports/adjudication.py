@@ -10,7 +10,7 @@ import os
 import shutil
 import copy
 
-from .adjudication_contract import require, strict_json, validate_invocation, validate_request
+from .adjudication_contract import MAX_REPORT_WINDOW_BLOCKS, require, strict_json, validate_invocation, validate_request
 from .assignments import MAX_ROUNDS
 from .artifacts import canonical_bytes, bytes_sha256, engine_binding
 from .common import digest
@@ -362,7 +362,7 @@ def _expected_members(request):
         prefix = 'rounds/' + digest(contract) + '/'
         names.update(prefix + item for item in ('required-roster.json', 'final-verdicts.json'))
         count = request['evaluation']['block_number'] - contract['block_number'] + 1
-        require(0 < count <= 10001, 'package report-window block limit')
+        require(0 < count <= MAX_REPORT_WINDOW_BLOCKS, 'package report-window block limit')
         for label in ('reader_a', 'reader_b'):
             reader = prefix + label + '/'
             names.update(reader + item for item in ('manifest.json', 'roster.json', 'roster-receipts.jsonl.gz'))

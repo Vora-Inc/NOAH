@@ -223,3 +223,33 @@ def test_forced_replay_revisits_completed_cursor_and_is_idempotent(tmp_path):
         collect(recovered, chain, finalize=True, may_resume=False)
         assert [x[1] for x in chain.asked if x[0] == "events"] == list(range(FIRST, LAST + 1))
         assert facts(recovered) == facts(clean)
+
+
+def test_transport_outage_at_last_block_resumes_only_that_block(tmp_path):
+    from noah.chain.live import LiveRunnerChain, ReadTransportUnavailable
+
+    store = a_store(tmp_path)
+    deposits = {FIRST + 1: a_deposit()}
+    broken = FinalizedChain(deposits=deposits)
+    events = broken.events
+    source = LiveRunnerChain(object(), netuid=NETUID, endpoint='https://synthetic.invalid')
+
+    def unavailable():
+        raise ConnectionRefusedError('synthetic bridge outage')
+
+    def read(block):
+        if block == LAST:
+            return source._ask('last block events', unavailable)
+        return events(block)
+
+    broken.events = read
+    with pytest.raises(ReadTransportUnavailable):
+        collect(store, broken, finalize=True)
+    assert not store.day_was_scanned(0)
+    recovered = FinalizedChain(deposits=deposits)
+    collect(store, recovered, finalize=True)
+    assert [entry[1] for entry in recovered.asked if entry[0] == 'events'] == [LAST]
+    assert store.day_was_scanned(0)
+    baseline = a_store(tmp_path, 'baseline.db')
+    full(baseline, FinalizedChain(deposits=deposits))
+    assert facts(store) == facts(baseline)

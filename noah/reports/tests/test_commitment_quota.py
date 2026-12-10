@@ -212,6 +212,38 @@ def test_current_runtime_requires_the_reviewed_code_and_transaction_two(spec, mo
         read_commitment_quota(sdk, mining_netuid=82, hotkey=HOT, required_space=100)
 
 
+def test_runtime_501_requires_reviewed_code_and_transaction_three(monkeypatch):
+    monkeypatch.delenv("NOAH_RUNTIME_APPROVAL_KEY", raising=False)
+    monkeypatch.delenv("NOAH_RUNTIME_APPROVALS", raising=False)
+    from noah.reports.backing.constants import RUNTIME_CODE_PINS, SUBTENSOR_501_PIN
+    spec = 501
+    code = RUNTIME_CODE_PINS[spec]
+    sdk = SDK()
+    sdk.spec = spec
+    sdk.code = code
+    original = sdk.rpc_request
+    def version(tx):
+        def request(method, params):
+            response = original(method, params)
+            if method == 'state_getRuntimeVersion':
+                response = {'result': {'specVersion': spec, 'transactionVersion': tx}}
+            return response
+        return request
+    sdk.rpc_request = version(2)
+    with pytest.raises(ReportError, match='unsupported finalized runtime'):
+        read_commitment_quota(sdk, mining_netuid=82, hotkey=HOT, required_space=100)
+    sdk.rpc_request = version(3)
+    receipt = read_commitment_quota(sdk, mining_netuid=82, hotkey=HOT, required_space=100)
+    assert receipt['runtime']['qualification'] == 'spec-and-code'
+    assert receipt['runtime']['spec_version'] == spec
+    assert receipt['runtime']['transaction_version'] == 3
+    assert receipt['runtime']['code_hash'] == code
+    assert receipt['runtime']['reviewed_source_commit'] == SUBTENSOR_501_PIN
+    sdk.code = '0x' + '00' * 32
+    with pytest.raises(ReportError, match='unsupported finalized runtime'):
+        read_commitment_quota(sdk, mining_netuid=82, hotkey=HOT, required_space=100)
+
+
 def test_490_receipt_records_observed_code_without_claiming_code_allowlist():
     sdk=SDK();sdk.spec=490;sdk.code='0x'+'cd'*32
     receipt=read_commitment_quota(sdk,mining_netuid=82,hotkey=HOT,required_space=100)

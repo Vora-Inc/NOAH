@@ -1,5 +1,7 @@
 # Miner quickstart: Finney mainnet
 
+For Finney runtime 501, configure the [signed runtime registry](RUNTIME_COMPATIBILITY.md#install-the-reviewed-finney-registry) before using proof-backed deposit tools. The report CLI bundles its 501 report pins; other runtime consumers use the configured registry and public verification key.
+
 > Mainnet uses V2.1 (`points-204040-v6`, policy/6) from November 24, 2026 at 00:00 UTC (scoring day 1345). V2 (`points-204040-v5`, policy/5) remains the policy for its earlier results.
 
 Mainnet uses ordinary onboarding with no starter pool or entry payment.
