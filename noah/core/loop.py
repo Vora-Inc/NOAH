@@ -13,6 +13,7 @@ it across upgrades, and inspect both publication receipts and chain readbacks.
 """
 
 import json
+import math
 import os
 import threading
 import time
@@ -22,6 +23,7 @@ from typing import Optional
 
 from ..chain.dayblocks import DayNotComplete, day_block_range
 from ..chain.foreign_value import ForeignDepositUnpriced
+from ..chain.live import ReadTransportUnavailable
 from ..chain.runtime_compatibility import RuntimeApprovalRequired, installed_revision
 from ..chain.sources import Refusal
 from ..diagnostics import severity_for
@@ -32,6 +34,7 @@ from .keeper import InvalidScore, KeeperWouldPayOwner
 from .landed import PreviousRevealMismatch
 from .period import (
     AccountedNotPublished,
+    IngestionTemporarilyUnavailable,
     AlreadyPublished,
     HeightNotPinned,
     PeriodRefused,
@@ -150,6 +153,59 @@ def _pending_day_ready(chain, pending, day_catchup):
     # needs fresh chain evidence, even after a lock conflict or lost response.
     day_catchup["readiness_check"] = (key, now)
     return check(pending["day"]) is True
+
+
+READ_RETRY_SECONDS = 300
+
+
+def _validate_read_retry(retry, pending):
+    if (type(retry) is not dict
+            or set(retry) != {"day", "height", "failed_at", "not_before"}
+            or any(type(retry[k]) is not int or retry[k] < 0 for k in ("height", "failed_at", "not_before"))
+            or (retry["day"] is not None and (type(retry["day"]) is not int or retry["day"] < 0))
+            or pending != (None if retry["day"] is None else {"day": retry["day"], "height": retry["height"]})
+            or retry["not_before"] - retry["failed_at"] != READ_RETRY_SECONDS):
+        raise PublicationStatusUnknown("ingestion retry metadata differs from its pending day")
+
+
+def _read_retry_waiting(day_catchup, pending):
+    retry = day_catchup.get("read_retry")
+    if retry is None:
+        return False
+    _validate_read_retry(retry, pending)
+    cached = day_catchup.get("read_retry_clock")
+    if cached is None or cached[0] != retry:
+        # Across restart keep the durable wall-clock deadline, bounded to one
+        # interval if the wall clock moved backwards. While alive use monotonic
+        # time so a clock adjustment cannot create an immediate retry loop.
+        delay = min(READ_RETRY_SECONDS, max(0, retry["not_before"] - time.time()))
+        cached = (dict(retry), time.monotonic() + delay)
+        day_catchup["read_retry_clock"] = cached
+    return time.monotonic() < cached[1]
+
+
+def _record_read_retry(error, pending, *, state_path, identity, refused_heights,
+                       day_catchup, last_attempted_height, last_attempted_tempo, period):
+    if error.height != pending["height"]:
+        raise PublicationStatusUnknown("ingestion retry height differs from the original day")
+    stamp = math.ceil(time.time())
+    retry = {**pending, "failed_at": stamp, "not_before": stamp + READ_RETRY_SECONDS}
+    stored_pending = dict(pending) if pending["day"] is not None else None
+    day_catchup["pending"] = stored_pending
+    day_catchup["read_retry"] = retry
+    day_catchup["read_retry_clock"] = (dict(retry), time.monotonic() + READ_RETRY_SECONDS)
+    _write_state(state_path, {
+        "phase": "day_catchup_read_wait", "period": period, **pending,
+        "last_terminal_height": last_attempted_height,
+        "last_attempted_tempo": last_attempted_tempo,
+        "reason": "pre-publication ingestion transport unavailable; original day retained",
+        "at": _now(),
+    }, identity=identity, refused_heights=refused_heights,
+       day_catchup_pending=stored_pending, read_retry=retry,
+       points_accounting=day_catchup.get("accounted", []))
+    return (TickResult(acted=True, period=period, outcome="day_catchup_pending",
+                       severity="warning", detail="ingestion transport unavailable; retry original day after five minutes",
+                       last_attempted_tempo=last_attempted_tempo), last_attempted_height)
 
 
 def _day_zero_catch_up_height(chain, *, tempo, day_zero_cache):
@@ -695,7 +751,7 @@ def _runtime_approval_cause(error):
 
 def _write_state(
     path, payload, *, identity=None, refused_heights=None, day_catchup_pending=None,
-    points_accounting=None
+    points_accounting=None, read_retry=None
 ):
     """Durable, atomic: a crash mid-write must never leave a half-written,
     unparseable state file behind. Temp file plus `os.replace`, which is
@@ -766,6 +822,9 @@ def _write_state(
         payload = {**payload, "refused_heights": sorted(refused_heights)}
     if day_catchup_pending is not None:
         payload = {**payload, "day_catchup_pending": day_catchup_pending}
+    if read_retry is not None:
+        _validate_read_retry(read_retry, day_catchup_pending)
+        payload = {**payload, "day_catchup_read_retry": read_retry}
     if points_accounting:
         from ..points.catchup import validate_loop_references
         validate_loop_references(points_accounting, day_catchup_pending)
@@ -866,6 +925,8 @@ def read_state(path):
         or isinstance(day_catchup_pending.get("height"), bool)
     ):
         return None
+    if "day_catchup_read_retry" in seed:
+        _validate_read_retry(seed["day_catchup_read_retry"], day_catchup_pending)
     if "points_accounting" in seed:
         from ..points.catchup import validate_loop_references
         validate_loop_references(seed["points_accounting"], day_catchup_pending)
@@ -889,6 +950,8 @@ def _accounted_result(error, *, state_path, identity, refused_heights, day_catch
         refused_heights=refused_heights, day_catchup_pending=error.next_pending,
         points_accounting=refs)
     day_catchup["accounted"] = refs
+    day_catchup.pop("read_retry", None)
+    day_catchup.pop("read_retry_clock", None)
     day_catchup["pending"] = error.next_pending
     day_catchup["checked_pinned"] = None
     return TickResult(acted=True, period=period, outcome="day_catchup_accounted",
@@ -956,6 +1019,7 @@ def _attempt_day_catchup(
         identity=identity,
         refused_heights=refused_heights,
         day_catchup_pending=pending,
+        read_retry=day_catchup.get("read_retry"),
         points_accounting=day_catchup.get("accounted", []),
     )
     try:
@@ -1038,6 +1102,8 @@ def _attempt_day_catchup(
         # cleared, loud, and terminal in exactly the same shape a genuine
         # publish below is.
         day_catchup["pending"] = None
+        day_catchup.pop("read_retry", None)
+        day_catchup.pop("read_retry_clock", None)
         day_catchup["checked_pinned"] = None
         detail = f"day {day}'s own catch-up at height {height}: {error}"
         _write_state(
@@ -1066,7 +1132,14 @@ def _attempt_day_catchup(
             ),
             height,
         )
+    except IngestionTemporarilyUnavailable as error:
+        return _record_read_retry(error, pending, state_path=state_path, identity=identity,
+                                  refused_heights=refused_heights, day_catchup=day_catchup,
+                                  last_attempted_height=last_attempted_height,
+                                  last_attempted_tempo=last_attempted_tempo, period=period)
     except PERIOD_REFUSALS as error:
+        day_catchup.pop("read_retry", None)
+        day_catchup.pop("read_retry_clock", None)
         day_not_complete = _day_not_complete_cause(error)
         unpriced = _foreign_unpriced_cause(error)
         runtime_approval = _runtime_approval_cause(error)
@@ -1163,6 +1236,8 @@ def _attempt_day_catchup(
     actual_height = result["height"]
     actual_period = period_of(height=actual_height, tempo=tempo)
     day_catchup["pending"] = None
+    day_catchup.pop("read_retry", None)
+    day_catchup.pop("read_retry_clock", None)
     day_catchup["checked_pinned"] = None
     detail = f"day {day}'s own catch-up: period {actual_period} published at height {actual_height}"
     _write_state(
@@ -1428,6 +1503,29 @@ def tick(
             last_attempted_height,
         )
 
+    # A transport failure may also prevent naming the day of its original
+    # height. Preserve that height durably until the same finalized timestamp
+    # can be read; never substitute the scheduler's newer eligible height.
+    unresolved = day_catchup.get("read_retry")
+    if unresolved is not None and unresolved["day"] is None:
+        if _read_retry_waiting(day_catchup, None):
+            return (TickResult(acted=False, period=None, outcome="day_catchup_pending",
+                               severity="warning", detail="original ingestion height awaits its day identity",
+                               last_attempted_tempo=last_attempted_tempo), last_attempted_height)
+        original_height = unresolved["height"]
+        try:
+            original_day = chain.scoring_day_at(original_height)
+        except ReadTransportUnavailable:
+            return _record_read_retry(IngestionTemporarilyUnavailable(original_height),
+                {"day": None, "height": original_height}, state_path=state_path, identity=identity,
+                refused_heights=refused_heights, day_catchup=day_catchup,
+                last_attempted_height=last_attempted_height, last_attempted_tempo=last_attempted_tempo,
+                period=period_of(height=original_height, tempo=tempo))
+        if type(original_day) is not int or original_day < 0:
+            raise PublicationStatusUnknown("ingestion retry has no valid scoring day")
+        day_catchup["pending"] = {"day": original_day, "height": original_height}
+        day_catchup["read_retry"] = {**unresolved, "day": original_day}
+
     # Day 0 catch-up is asked FIRST, before `pin_height` -- see this
     # module's own top docstring, "Day 0 catch-up": it is the one case
     # `pin_height` can structurally never reach on its own (no settling
@@ -1436,6 +1534,11 @@ def tick(
     # same way every tick regardless of what `pin_height` itself would say.
     day_zero_target = _day_zero_catch_up_height(chain, tempo=tempo, day_zero_cache=day_zero_cache)
     if day_zero_target is not None:
+        # Short Day 0 bypasses natural pinning and its pending-day branch.
+        if _read_retry_waiting(day_catchup, day_catchup.get("pending")):
+            return (TickResult(acted=False, period=None, outcome="day_catchup_pending",
+                               severity="warning", detail="original day ingestion retry is cooling down",
+                               last_attempted_tempo=last_attempted_tempo), last_attempted_height)
         pinned = day_zero_target
     else:
         try:
@@ -1495,6 +1598,11 @@ def tick(
             if gate_result is not None and not pending_equality:
                 return (gate_result, last_attempted_height)
 
+            if _read_retry_waiting(day_catchup, pending):
+                return (TickResult(acted=False, period=natural_period,
+                                   outcome="day_catchup_pending", severity="warning",
+                                   detail="original day ingestion retry is cooling down",
+                                   last_attempted_tempo=last_attempted_tempo), last_attempted_height)
             if _runtime_pending(day_catchup):
                 return (
                     TickResult(acted=False, period=natural_period,
@@ -1860,6 +1968,18 @@ def tick(
             ),
             pinned,
         )
+    except IngestionTemporarilyUnavailable as error:
+        try:
+            retry_day = active_chain.scoring_day_at(pinned)
+        except ReadTransportUnavailable:
+            retry_day = None
+        if retry_day is not None and (type(retry_day) is not int or retry_day < 0):
+            raise PublicationStatusUnknown("ingestion retry has no valid scoring day")
+        return _record_read_retry(error, {"day": retry_day, "height": pinned},
+                                  state_path=state_path, identity=identity,
+                                  refused_heights=refused_heights, day_catchup=day_catchup,
+                                  last_attempted_height=before_attempt_height,
+                                  last_attempted_tempo=last_attempted_tempo, period=period)
     except PERIOD_REFUSALS as error:
         # A PeriodRefused WRAPPING a ChainUnreadable is transient, not a
         # genuine per-period refusal -- found by codex adversarial CHALLENGE
@@ -2367,7 +2487,8 @@ def run_forever(
         # or one whose last write genuinely had nothing pending) seeds
         # `None`, the ordinary, unaffected starting point.
         day_catchup = {"pending": seed.get("day_catchup_pending") if seed else None,
-                       "accounted": seed.get("points_accounting", []) if seed else []}
+                       "accounted": seed.get("points_accounting", []) if seed else [],
+                       "read_retry": seed.get("day_catchup_read_retry") if seed else None}
 
     # Purely an in-process cost cache (never persisted -- see
     # `_day_zero_catch_up_height`'s own docstring and this module's own top

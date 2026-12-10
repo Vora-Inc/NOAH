@@ -7,7 +7,7 @@ Unknown fields/types refuse the whole enclosing shape. No network/SDK imports.
 import re
 from pathlib import PurePosixPath
 
-from .adjudication_contract import fields, hex32, natural, require, validate_request, _block
+from .adjudication_contract import MAX_REPORT_WINDOW_BLOCKS, fields, hex32, natural, require, validate_request, _block
 from .assignments import MAX_ROUNDS
 from .common import digest
 from .gate import PASS_REASONS, FAILURE_REASONS
@@ -199,7 +199,7 @@ def validate_shared_window(value):
             and contract['block_number'] <= evaluation['block_number'], 'shared round not closed')
     require(type(binding['max_ancestor_distance']) is int
             and binding['max_ancestor_distance'] == 10000, 'shared ancestor bound')
-    require(evaluation['block_number'] - contract['block_number'] <= 10000,
+    require(evaluation['block_number'] - contract['block_number'] < MAX_REPORT_WINDOW_BLOCKS,
             'shared window distance')
     _array(value['files'], _inventory)
     paths = [row['path'] for row in value['files']]

@@ -18,6 +18,9 @@ INVOCATION_SCHEMA = 'noah.report-adjudication-invocation/1'
 POLICY_SCHEMA = 'noah.report-policy/1'
 MAX_REQUEST_BYTES = 2 * 1024 * 1024
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
+# Inclusive round-to-evaluation capacity: two nominal 7200-block days.
+# This is a resource bound, not a promise about chain cadence or completion time.
+MAX_REPORT_WINDOW_BLOCKS = 14401
 HEX32 = re.compile(r'[0-9a-f]{64}\Z')
 POLICY_NAME = re.compile(r'[a-z][a-z0-9-]{0,95}\Z')
 
@@ -153,6 +156,8 @@ def validate_request(request):
         require(eval_day_for_close(contract['reveal_close_ms'], request['day_anchor_ts']) == request['eval_day'], 'round day')
         require(contract['reveal_close_ms'] <= request['evaluation']['timestamp_ms'] and
                 contract['block_number'] <= request['evaluation']['block_number'], 'round not closed')
+        require(request['evaluation']['block_number'] - contract['block_number'] < MAX_REPORT_WINDOW_BLOCKS,
+                'report-window block limit')
     calculation = request['calculation']
     fields(calculation, 'reference fixture_sha256', 'calculation')
     hex32(calculation['fixture_sha256'], 'fixture byte digest')

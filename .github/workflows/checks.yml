@@ -72,20 +72,25 @@ jobs:
               assert hashlib.sha256(expanded).hexdigest() == expanded_digest
               reviewed_fixtures.append(public_fixture)
 
+          # Public verification data: pin the decoded fingerprint, never a signing secret.
+          verification_text = Path("runtime-approvals/finney-public-key.txt").read_bytes()
+          assert re.fullmatch(rb"[0-9a-f]{64}\n", verification_text)
+          assert hashlib.sha256(bytes.fromhex(verification_text.decode().strip())).hexdigest() == "c6703e557d01f4276e406c24ae01457c2d4ce3531f9e8fe01ec9a45d84573f89"
+
           # Account for exactly the reviewed signed Finney registry.
           registry = Path("runtime-approvals/finney.approvals")
           assert registry.is_file() and not registry.is_symlink()
           with registry.open("rb") as handle:
-              signed = handle.read(986)
-          assert len(signed) == 985
-          assert hashlib.sha256(signed).hexdigest() == "091b8bc980a0541954e3a22733d51e7fa10ef9650f811653bab1b50daf436e62"
+              signed = handle.read(1263)
+          assert len(signed) == 1262
+          assert hashlib.sha256(signed).hexdigest() == "e9717d9ae5b0151306fc8f3fa6a33a8d109ab24a4a785266780e489a6a930fbb"
           signature, schema, *rows, end = signed.split(b"\n")
           assert re.fullmatch(rb"[0-9a-f]{128}", signature)
-          assert schema == b"noah-runtime-approvals/1" and not end and len(rows) == 3
-          for spec, row in zip((b"497", b"498", b"499"), rows):
+          assert schema == b"noah-runtime-approvals/1" and not end and len(rows) == 4
+          for spec, expected_tx, row in zip((b"497", b"498", b"499", b"501"), (b"2", b"2", b"2", b"3"), rows):
               genesis, version, transaction, wasm, metadata, source, capabilities = row.split(b"\t")
               assert genesis == b"0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03"
-              assert (version, transaction) == (spec, b"2")
+              assert (version, transaction) == (spec, expected_tx)
               assert re.fullmatch(rb"0x[0-9a-f]{64}", wasm)
               assert re.fullmatch(rb"[0-9a-f]{64}", metadata)
               assert re.fullmatch(rb"[0-9a-f]{40}", source)

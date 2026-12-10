@@ -53,6 +53,43 @@ class ChainUnavailable(Refusal):
     """The chain could not be asked, so nothing is known rather than nothing found."""
 
 
+class ReadTransportUnavailable(ChainUnavailable):
+    """A recognized transport outage, never malformed or disagreeing chain data."""
+
+
+def _temporary_transport_failure(error):
+    import errno
+    if isinstance(error, (ConnectionError, TimeoutError)):
+        return True
+    if isinstance(error, OSError) and error.errno in {
+        errno.ECONNREFUSED, errno.ECONNRESET, errno.ECONNABORTED,
+        errno.ENETDOWN, errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ETIMEDOUT,
+    }:
+        return True
+    # Use the pinned read SDK's types, not exception class names or arbitrary text.
+    try:
+        from websockets.exceptions import ConnectionClosed
+        from async_substrate_interface.errors import MaxRetriesExceeded, SubstrateRequestException
+    except ImportError:
+        return False
+    if isinstance(error, ConnectionClosed) or (
+            type(error) is MaxRetriesExceeded and error.args == ("Max retries reached.",)):
+        return True
+    if type(error) is not SubstrateRequestException or len(error.args) != 1:
+        return False
+    reply = error.args[0]
+    # sync_substrate.rpc_request strips the JSON-RPC code; accept only this exact
+    # read-only bridge contract, never a substring or a generic SDK error.
+    if reply == 'Independent archive unavailable':
+        return True
+    if type(reply) is dict:
+        detail = reply.get('error', reply)
+        return (type(detail) is dict and type(detail.get('code')) is int
+                and detail['code'] == -32098
+                and detail.get('message') == 'Independent archive unavailable')
+    return False
+
+
 class AlphaPriceUnreadable(ChainUnavailable):
     """The alpha spot price at a block could not be read as a positive integer.
 
@@ -1161,7 +1198,8 @@ class LiveRunnerChain:
                         f"seconds of waiting)"
                     )
                 reason = scrub_endpoint_text(failure, self.endpoint)
-                raise ChainUnavailable(
+                failure_type = ReadTransportUnavailable if _temporary_transport_failure(failure) else ChainUnavailable
+                raise failure_type(
                     f"asking {endpoint_label(self.endpoint)} for {what} failed: "
                     f"{reason}{limited}. Nothing is KNOWN rather than nothing "
                     f"FOUND, and a scan that read this as an empty answer would record a day as "

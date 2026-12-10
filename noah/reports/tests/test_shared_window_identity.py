@@ -4,6 +4,8 @@ import json
 
 import pytest
 
+from noah.reports.adjudication_contract import MAX_REPORT_WINDOW_BLOCKS
+
 from noah.reports.common import digest
 from noah.reports.identity_shapes import validate_adjudication, validate_shared_window
 from noah.reports.tests.test_shared_window import paired  # noqa: F401
@@ -53,7 +55,7 @@ def test_malformed_shared_binding_never_projects_partial_round(shared, damage):
     elif damage == 'format': contract['commitment_format'] = 'legacy'
     elif damage == 'distance_bool': binding['max_ancestor_distance'] = True
     elif damage == 'distance_value': binding['max_ancestor_distance'] = 10001
-    elif damage == 'distance_exceeded': binding['evaluation']['block_number'] = contract['block_number'] + 10001
+    elif damage == 'distance_exceeded': binding['evaluation']['block_number'] = contract['block_number'] + MAX_REPORT_WINDOW_BLOCKS
     elif damage == 'evaluation_extra': binding['evaluation']['unexpected'] = True
     elif damage == 'evaluation_before': binding['evaluation']['timestamp_ms'] = contract['reveal_close_ms'] - 1
     elif damage == 'evaluation_hash': binding['evaluation']['block_hash'] = 'zz' * 32
