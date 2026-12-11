@@ -92,7 +92,7 @@
     },
     "docs/EPOCH_MAINTENANCE.md": {
       "mode": "100644",
-      "sha256": "c242cbf1aeadb3ab884016361d3b6fc364d41c7b08b797cfaa90f277c5312225"
+      "sha256": "19661d42b7c0721920a75eb00b5fcd7bfa29444b5cf5a69f4da3660304cecb0c"
     },
     "docs/GLOSSARY.md": {
       "mode": "100644",
@@ -832,7 +832,7 @@
     },
     "noah/core/chain_adapter.py": {
       "mode": "100644",
-      "sha256": "0ac350a02b57beded8ca881c7da4dc51391d667879089a99e8e0f237e6ad9f01"
+      "sha256": "042483be2d11a382b8da2a0e1333656a0f623fa807500a520b0092897307d84e"
     },
     "noah/core/commit_ledger.py": {
       "mode": "100644",
@@ -848,7 +848,7 @@
     },
     "noah/core/epoch_work.py": {
       "mode": "100644",
-      "sha256": "920b2dff824135c1511b8c6f3cd417666113fb22b62b2bf9bd606cf074fc7095"
+      "sha256": "abf5df657dfa32d6f40ac28ae7bcb4b6ddc81d40a03f0357908eb374c498b81b"
     },
     "noah/core/forecast_cycle_runtime.py": {
       "mode": "100644",
@@ -918,13 +918,17 @@
       "mode": "100644",
       "sha256": "44af12ac184516ec83276b5a02ce6b12c762e221ceab418f5bd52254cf24f8c3"
     },
+    "noah/core/registration_refresh.py": {
+      "mode": "100644",
+      "sha256": "9ef40bba522d4ba8d8e6a756d974c0f078790142632b5ac716ff14abaea6fe7a"
+    },
     "noah/core/report_handoff_prepare.py": {
       "mode": "100644",
       "sha256": "fb2b7e1ca537b9835c92667a0e455b953c600b33812fb00706798d549a691ba0"
     },
     "noah/core/report_publication.py": {
       "mode": "100644",
-      "sha256": "1566aca474756374f27725dd94e73b1dbdeae623e25caa41bc3528cef9e2538d"
+      "sha256": "7d209c7df080568ed868f3398cab76b6d952d2c603ff422af604ef4b72a1484f"
     },
     "noah/core/report_reward_transition.py": {
       "mode": "100644",
@@ -932,11 +936,11 @@
     },
     "noah/core/report_runtime.py": {
       "mode": "100644",
-      "sha256": "048057c4aea371f36f2acb383b605f67a3947dd39abd1954ef6ac52c7c0780b8"
+      "sha256": "9d3bceae36c035325992e74c00a1512bd4b228674218711825ba79b826bf8c90"
     },
     "noah/core/report_source_handoff.py": {
       "mode": "100644",
-      "sha256": "9c14c6a2e21a3275bafcafa2888f09365a49d5adcea0ccae17c45eb393adc84d"
+      "sha256": "377c1f99965579f00807af1a130d615f9203b387cb261d690ece165b4e1232bc"
     },
     "noah/core/rescale.py": {
       "mode": "100644",
@@ -1193,6 +1197,10 @@
     "noah/core/tests/test_reader.py": {
       "mode": "100644",
       "sha256": "073e92c210aa20733f78acfbc17847cf5b76574b271c4e858035b2fb7a44bfea"
+    },
+    "noah/core/tests/test_registration_refresh.py": {
+      "mode": "100644",
+      "sha256": "b6723edeedde58bc207e5d44c9fc2bf11a288985b5df39b1b5891061b036bf21"
     },
     "noah/core/tests/test_report_confirmed_refresh.py": {
       "mode": "100644",
@@ -3292,9 +3300,9 @@
     }
   },
   "review": {
-    "date": "2026-12-08",
-    "evidence_sha256": "a15696e9933c408e51fd49162f84a503474e317cbec622186a5eecd94b27b2e3",
-    "owner": "Codex independent advocate supported-entrypoint reachability reviewer",
+    "date": "2026-12-11",
+    "evidence_sha256": "e01e8d5b394c7a96a4a6af0d230fa90aed5b7d9f890d367bb32b8346d8b976c2",
+    "owner": "Codex independent application VEX delta reviewer",
     "status": "reviewed"
   },
   "schema": "noah.application-vex/1",
