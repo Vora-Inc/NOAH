@@ -243,6 +243,11 @@ def _confirmed_refresh(adapter, value, proof, refresh, reference, vector):
             'handoff refresh lacks exact calculation and vector')
     inputs = encoded({'refresh': refresh, 'reference': reference, 'vector': vector})
     root = adapter._submitted_record_dir
+    from .registration_refresh import unwrap as unwrap_registration, check_live as check_registration
+    outer_reference, outer_vector = reference, vector
+    reference, vector = unwrap_registration(root, reference, vector)
+    if reference != outer_reference:
+        check_registration(adapter, outer_reference, outer_vector, refresh=refresh)
     day = refresh['day']
     daily_path = submitted_record_path(root, day)
     daily_raw = read_bytes(daily_path)
@@ -289,8 +294,8 @@ def _confirmed_refresh(adapter, value, proof, refresh, reference, vector):
     def current():
         pending = adapter._publish_intent.load() if adapter._publish_intent is not None else None
         own_attempt = (pending is not None and refresh_attempt(adapter) == refresh
-                       and pending.get('calculation_evidence') == reference
-                       and pending.get('vector') == requested)
+                       and pending.get('calculation_evidence') == outer_reference
+                       and pending.get('vector') == {str(k): v for k, v in outer_vector.items()})
         require(getattr(adapter, 'epoch_republication', False) is True
                 and adapter.publish_mode == 'direct'
                 and adapter._publish_intent is not None and (pending is None or own_attempt),
@@ -318,6 +323,8 @@ def _confirmed_refresh(adapter, value, proof, refresh, reference, vector):
                 and chain.block_hash(context['to_block']) == context.get('to_block_hash'),
                 'handoff refresh configuration or finalized calculation changed')
         adapter._check_direct_identity(marker)
+        if reference != outer_reference:
+            check_registration(adapter, outer_reference, outer_vector, refresh=refresh)
         require(configured(adapter)[0] == value, 'handoff refresh authorization changed')
 
     current()
@@ -328,5 +335,5 @@ def _confirmed_refresh(adapter, value, proof, refresh, reference, vector):
     require(verify_proof(root, proof) == value and verify(root, reference) == manifest
             and read_bytes(daily_path) == daily_raw and read_bytes(path) == raw
             and confirmed_transition(root, day) == replacement
-            and encoded({'refresh': refresh, 'reference': reference, 'vector': vector}) == inputs,
+            and encoded({'refresh': refresh, 'reference': outer_reference, 'vector': outer_vector}) == inputs,
             'handoff refresh inputs changed during confirmation')

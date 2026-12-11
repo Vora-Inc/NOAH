@@ -2493,11 +2493,16 @@ class ChainAdapter:
             report_reference = reference
             # The burn wrapper is not a report record. Prove the split, then
             # replay the underlying report against its own retained context.
-            if allocation_of(artifact(self._submitted_record_dir, manifest, "context")) is not None:
+            from .registration_refresh import unwrap as unwrap_registration
+            report_reference, report_vector = unwrap_registration(
+                self._submitted_record_dir, reference,
+                {int(uid): weight for uid, weight in marker["vector"].items()},
+            )
+            report_context = artifact(self._submitted_record_dir,
+                                      verify(self._submitted_record_dir, report_reference), "context")
+            if allocation_of(report_context) is not None:
                 report_reference, _ = report_subject(
-                    self._submitted_record_dir,
-                    reference,
-                    {int(uid): weight for uid, weight in marker["vector"].items()},
+                    self._submitted_record_dir, report_reference, report_vector,
                 )
             verify_report(self._submitted_record_dir, report_reference)
             from .calculation_record import historical_overlay

@@ -460,6 +460,15 @@ def verify_report(directory, reference, *, replay=None):
     """Offline R1 replay, including an R2 wrapper; never load current policy."""
     manifest = verify(directory, reference)
     context = artifact(directory, manifest, "context")
+    if "registration_refresh" in context:
+        from .registration_refresh import unwrap
+        vector = {int(k): v for k, v in manifest["publishable_weights_u16"].items()}
+        source, original = unwrap(directory, reference, vector)
+        inner = artifact(directory, verify(directory, source), "context")
+        if "burn_allocation" in inner:
+            from .burn_publication import report_subject
+            source, original = report_subject(directory, source, original)
+        return verify_report(directory, source, replay=replay)
     overlay = context.get("starter_overlay")
     if overlay is not None:
         require(type(overlay) is dict and "source" in overlay, "invalid report overlay ancestry")

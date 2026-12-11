@@ -168,9 +168,16 @@ def republish(adapter, epoch, head, *, before_send=lambda: None):
         any(live_seats.get(uid) != hotkey for uid, hotkey in scored_seats.items())
         or any(weight != 0 and uid not in scored_seats for uid, weight in vector.items())
     ):
-        raise PublicationStatusUnknown(
-            "miner identities changed; require a fresh daily calculation"
-        )
+        from ..points.onboarding import no_pool_mode
+        if not no_pool_mode(adapter) or getattr(adapter, "burn_allocation_bps", 0) != 0:
+            raise PublicationStatusUnknown("miner identities changed; require a fresh daily calculation")
+        from .registration_refresh import create
+        removed = sorted(uid for uid, hotkey in scored_seats.items()
+                         if live_seats.get(uid) != hotkey)
+        # A recovery may only resend the effective weights already on-chain.
+        # Unknown/nonordinary allocations and any new recipient still refuse.
+        reference, vector = create(adapter, reference, removed, epoch=epoch,
+                                   head=chain.head_block())
     if any(vector.get(uid, 0) for uid in adapter.owner_uids()):
         from .burn_publication import recheck_for_send
         if recheck_for_send(adapter, reference, vector) is None:
@@ -260,6 +267,13 @@ def confirmed_refresh_block(adapter, block, scoring_day):
             if starter_path != (proof is not None):
                 return False
             source_reference = proof["source"] if proof else reference
+            from .registration_refresh import verify as verify_registration
+            projection = verify_registration(root, reference,
+                                              {int(k): v for k, v in marker["vector"].items()})
+            if projection is not None:
+                if proof is not None:
+                    return False
+                source_reference = projection["source"]
             from .burn_publication import confirmed_transition
             try:
                 replacement = confirmed_transition(root, record_day)

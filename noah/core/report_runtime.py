@@ -904,6 +904,11 @@ def check_before_send(adapter, reference, vector, *, refresh=None):
     """A new send uses the current selected policy and the original frozen proof."""
     outer_reference, outer_vector = reference, vector
     root = adapter._submitted_record_dir
+    from .registration_refresh import unwrap, check_live
+    reference, vector = unwrap(root, reference, vector)
+    registration_projected = reference != outer_reference
+    if registration_projected:
+        check_live(adapter, outer_reference, outer_vector, refresh=refresh)
     manifest = verify(root, reference)
     context = artifact(root, manifest, "context")
     if "burn_allocation" in context:
@@ -970,7 +975,8 @@ def check_before_send(adapter, reference, vector, *, refresh=None):
             and chain.block_hash(evaluation["block_number"]).removeprefix("0x") == evaluation["block_hash"]
             and chain.genesis_hash().removeprefix("0x") == request["genesis_hash"]
             and adapter.netuid == request["mining_netuid"], "report evaluation identity changed")
-    paid = {uid for uid, value in vector.items() if value}
+    paid_vector = outer_vector if registration_projected else vector
+    paid = {uid for uid, value in paid_vector.items() if value}
     seats = {row["uid"]: row for row in request["scored_seats"]}
     hotkeys = chain.seat_hotkeys(head)
     registrations = chain.registration_blocks(head)
