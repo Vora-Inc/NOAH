@@ -30,13 +30,13 @@ Ark receiving address, validator delegation and amount before signing.
 The Ark does not repay your deposit or promise you a financial return.
 Qualifying foreign alpha or root TAO can affect your Noah mining score.
 SN82 NOAH deposited into the Ark from November 24, 2026 at 00:00 UTC earns
-zero miner credit under Mainnet V2.1. Rewards and continued ownership of a miner seat are not guaranteed.
+zero miner credit under Mainnet V2.1 and V2.2. Rewards and continued ownership of a miner seat are not guaranteed.
 
 ## What makes a contribution count
 
 Current Mainnet starter eligibility requires no upfront NOAH purchase or Ark
 deposit. The ongoing target applies to **eligible spendable mining earnings**,
-including starter earnings. V2.1 days: 50% obligation, bonus 0 at 50% / 40 at 75%. From the V2.2 switch day: 10% obligation, bonus 0 at 10% / 40 at 15%. Any preserved legacy entry credit is separate and
+including starter earnings. Scoring days before 1359 keep a 50% obligation, with a bonus of 0 at 50% and 40 at 75%. From scoring day 1359 (December 8, 2026 UTC) the current rule is a 10% obligation, with a bonus of 0 at 10% and 40 at 15%. The obligation is due the UTC day after the earnings, and that later day chooses the rate. Deposits counted on day 1359 are the first at 10% and cover earnings from day 1358 (December 7, 2026 UTC). Any preserved legacy entry credit is separate and
 does not pay down that target. Returned registration collateral is not mining
 earnings. See [starter entry](STARTER_ENTRY.md) for eligibility and limits.
 

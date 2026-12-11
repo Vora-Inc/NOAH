@@ -240,8 +240,8 @@ def test_summary_shows_three_addresses_distinctly(tmp_path):
     prop = propose(MAINTENANCE, limits=Limits(available_rao=500 * N, reserve_rao=N), evidence=ev,
                    required_bp=cfg.obligation_bp)
     text = render_summary(cfg, prop, available_rao=500 * N)
-    # The default preserves current Mainnet: 50 NOAH of 100 NOAH earned.
-    for needle in (MINER, ARK, VAL, "50 NOAH", "a preview sends nothing", "Left after depositing"):
+    # The default is current Mainnet V2.2. Maintenance uses the supplied cumulative obligation: 10 NOAH.
+    for needle in (MINER, ARK, VAL, "10 NOAH", "a preview sends nothing", "Left after depositing"):
         assert needle in text
     assert text.count(VAL) == 1 and text.count(MINER) == 1
 

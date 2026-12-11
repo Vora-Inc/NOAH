@@ -7,11 +7,11 @@ identity, two verified history readers, retained accounting evidence and a signe
 Software configuration does not grant a validator permit.
 
 Read [Legacy scoring](LEGACY_SCORING.md) for the default mode and
-[ordinary scoring](ORDINARY_SCORING.md) for the live Mainnet V2.1 rules and historical V2 behavior. Install with
+[ordinary scoring](ORDINARY_SCORING.md) for the live Mainnet V2.2 rules and historical V2 and V2.1 behavior. Install with
 `./scripts/install.sh`; `.env.validator.mainnet.example` is a placeholder example,
 not a ready-to-run production file. Never commit a filled file or signing material.
 
-For Finney runtime 501, install the [signed runtime approvals](RUNTIME_COMPATIBILITY.md#install-the-reviewed-finney-registry) and add the actual verification key and local registry path to your validator settings before starting. This supplies runtime compatibility without changing the selected scoring policy.
+For Finney runtime 502, install the [signed runtime approvals](RUNTIME_COMPATIBILITY.md#install-the-reviewed-finney-registry) and add the actual verification key and local registry path to your validator settings before starting. This supplies runtime compatibility without changing the selected scoring policy.
 
 ## Shipping defaults
 
@@ -22,8 +22,12 @@ Installation and offline previews do not activate these features. Authenticated
 report processing is implemented through a separate report worker and a verified
 report policy. Mainnet enabled V2, `NOAH_REPORT_REWARD=bonus-20`, weekly
 assignments and temporary miner burn `NOAH_BURN_ALLOCATION_BPS=9800` on
-November 20, 2026. From November 24, 2026 at 00:00 UTC it uses V2.1
-(`points-204040-v6`) with those reporting and burn settings. See [report configuration and commands](REPORTS.md).
+November 20, 2026. From November 24, 2026 at 00:00 UTC it used V2.1
+(`points-204040-v6`) with those reporting and burn settings. From December 8, 2026
+at 00:00 UTC (scoring day 1359) it uses V2.2 (`points-204040-v2-2`). The deposit
+obligation is 10% of the previous UTC day's eligible earnings; days before 1359
+keep the 50% obligation. Reporting and burn settings are separate from that
+obligation. See [report configuration and commands](REPORTS.md).
 
 Legacy retains its existing starter policy: preserve the verified original entry
 snapshot, all financial history and the healthy starter guard. Do not fabricate a

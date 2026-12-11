@@ -171,8 +171,8 @@ def test_D4_example_config_loads_with_addresses_substituted(tmp_path):
     path = tmp_path / "ex.ini"
     path.write_text(text)
     cfg = load_config(str(path), environ={})
-    # The example leaves percent unset, so it sends exactly the default 50% obligation.
-    assert cfg.reserve_rao == N and cfg.percent_bp is None and cfg.obligation_bp == 5000
+    # The example leaves percent unset, so it sends exactly the default 10% obligation.
+    assert cfg.reserve_rao == N and cfg.percent_bp is None and cfg.obligation_bp == 1000
     assert cfg.stake_position == "miner"
     assert cfg.validator_hotkey == VAL
     parser = configparser.ConfigParser()

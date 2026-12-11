@@ -1,4 +1,4 @@
-"""Default advice preserves current Mainnet V2.1; V2.2 requires explicit 10."""
+"""Default advice is current Mainnet V2.2 at 10%; V2.1 days require explicit 50."""
 
 import json
 
@@ -20,9 +20,9 @@ from .fakes import ARK, COLD, MINER, VAL, N
 from .test_cli import factory, write
 
 V22_LINE = ("Rule: V2.2, 10% of your daily earnings to the Ark (bonus 0 at 10%, full at 15%). "
-            "If your validator is still on V2.1, rerun with --obligation 50.")
+            "Current Mainnet from scoring day 1359 (December 8, 2026 UTC). Use --obligation 50 only for a V2.1 day before that.")
 V21_LINE = ("Rule: V2.1, 50% of your daily earnings to the Ark (bonus 0 at 50%, full at 75%). "
-            "Once your validator is on V2.2, rerun with --obligation 10.")
+            "That rate is only for a day before scoring day 1359 (December 8, 2026 UTC). Current Mainnet uses --obligation 10.")
 
 
 def ev(**kw):
@@ -45,21 +45,21 @@ def credited(path, rao):
 
 # ------------------------------------------------------------------ defaults ----
 
-def test_default_preserves_current_mainnet_and_explicit_v22_still_works():
-    assert amounts.DEFAULT_OBLIGATION == 50
-    assert amounts.REQUIRED_CONTRIBUTION_BP == 5000 and amounts.SUGGESTED_PERCENT == 50
-    assert rule_line() == V21_LINE
-    assert "obligation = 50" in EXAMPLE
-    assert propose(MAINTENANCE, limits=LIM, evidence=ev()).amount_rao == 470 * N
-    assert propose(PERCENT, limits=LIM, evidence=ev()).amount_rao == 50 * N
-    assert propose(PERCENT, limits=LIM, evidence=ev(), required_bp=1000).amount_rao == 10 * N
-    low = propose(PERCENT, limits=LIM, evidence=ev(), percent_bp=1000)
-    assert "below the subnet's 50% requirement" in low.warnings[0]
+def test_default_is_current_mainnet_v22_and_explicit_v21_still_works():
+    assert amounts.DEFAULT_OBLIGATION == 10
+    assert amounts.REQUIRED_CONTRIBUTION_BP == 1000 and amounts.SUGGESTED_PERCENT == 10
+    assert rule_line() == V22_LINE
+    assert "obligation = 10" in EXAMPLE
+    assert propose(MAINTENANCE, limits=LIM, evidence=ev()).amount_rao == 70 * N
+    assert propose(PERCENT, limits=LIM, evidence=ev()).amount_rao == 10 * N
+    assert propose(PERCENT, limits=LIM, evidence=ev(), required_bp=5000).amount_rao == 50 * N
+    low = propose(PERCENT, limits=LIM, evidence=ev(), percent_bp=500)
+    assert "below the subnet's 10% requirement" in low.warnings[0]
 
 
-def test_legacy_config_missing_or_blank_rule_preserves_50(tmp_path):
+def test_missing_or_blank_rule_uses_10_and_explicit_50_is_kept(tmp_path):
     for value in (None, ""):
-        assert load_config(write(tmp_path, obligation=value), environ={}).obligation_bp == 5000
+        assert load_config(write(tmp_path, obligation=value), environ={}).obligation_bp == 1000
     for value, bp in (("10", 1000), ("50", 5000)):
         assert load_config(write(tmp_path, obligation=value), environ={}).obligation_bp == bp
     for bad in ("25", "0.5", "fifty"):
@@ -67,13 +67,13 @@ def test_legacy_config_missing_or_blank_rule_preserves_50(tmp_path):
             load_config(write(tmp_path, obligation=bad), environ={})
 
 
-def test_default_run_prints_v21_and_uses_50_percent(tmp_path, capsys):
+def test_default_run_prints_v22_and_refuses_the_legacy_send_route(tmp_path, capsys):
     path = write(tmp_path, obligation=None)
     credited(tmp_path / "c.ini", 30 * N)
-    assert cli.main(["--config", path, "preview"], factory(tmp_path)) == 0
+    assert cli.main(["--config", path, "preview"], factory(tmp_path)) == 2
     out = capsys.readouterr().out
-    assert out.splitlines()[0] == V21_LINE
-    assert "Required so far: 50% of 1000 NOAH" in out and "Still needed: 470 NOAH" in out
+    assert out.splitlines()[0] == V22_LINE
+    assert "standard deposit transfers native NOAH" in out
 
 
 def test_obligation_50_prints_the_v21_rule_and_uses_50_percent(tmp_path, capsys):
@@ -98,7 +98,7 @@ def test_command_line_overrides_the_file_both_ways(tmp_path, capsys):
 def test_every_run_prints_the_rule_first_even_when_it_stops(tmp_path, capsys):
     assert cli.main(["--config", str(tmp_path / "missing.ini"), "preview"], factory(tmp_path)) == 2
     out = capsys.readouterr().out
-    assert out.splitlines()[0] == V21_LINE and "Stopped." in out
+    assert out.splitlines()[0] == V22_LINE and "Stopped." in out
     assert cli.main(["--config", str(tmp_path / "new.ini"), "--obligation", "50", "init-config"]) == 0
     assert capsys.readouterr().out.splitlines()[0] == V21_LINE
     with pytest.raises(SystemExit):
@@ -159,9 +159,9 @@ def test_noah_miner_forwards_the_setting_and_prints_the_rule(tmp_path, capsys):
                           transaction_runner=run) == 0
     assert seen[-1] == ["--config", path, "--obligation", "50", "preview"]
     assert capsys.readouterr().out.splitlines()[0] == V21_LINE
-    assert miner_cli.main(["deposit", "--config", path, "--preview"], transaction_runner=run) == 0
+    assert miner_cli.main(["deposit", "--config", path, "--preview"], transaction_runner=run) == 2
     assert "--obligation" not in seen[-1]
-    assert capsys.readouterr().out.splitlines()[0] == V21_LINE
+    assert capsys.readouterr().out.splitlines()[0] == V22_LINE
 
 
 def test_noah_miner_config_shows_the_selected_rule(tmp_path, capsys):
@@ -169,7 +169,7 @@ def test_noah_miner_config_shows_the_selected_rule(tmp_path, capsys):
     assert miner_cli.main(["--config", path, "--obligation", "50", "config", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["obligation_bp"] == 5000
     assert miner_cli.main(["--config", path, "config", "--json"]) == 0
-    assert json.loads(capsys.readouterr().out)["obligation_bp"] == 5000
+    assert json.loads(capsys.readouterr().out)["obligation_bp"] == 1000
 
 
 def test_addresses_are_untouched_by_the_rule():
@@ -239,14 +239,14 @@ def test_json_evidence_refuses_non_integer_historical_due(tmp_path, value):
         JsonFileEvidence(path).read()
 
 
-@pytest.mark.parametrize("choice,bp,line", [(None, 5000, V21_LINE), ("10", 1000, V22_LINE), ("50", 5000, V21_LINE)])
+@pytest.mark.parametrize("choice,bp,line", [(None, 1000, V22_LINE), ("10", 1000, V22_LINE), ("50", 5000, V21_LINE)])
 def test_init_config_persists_selected_rule_for_next_preview(tmp_path, capsys, choice, bp, line):
     # Create evidence, then initialize a separate real example configuration.
     write(tmp_path)
     path = tmp_path / "initialized.ini"
     args = ["--config", str(path)] + ([] if choice is None else ["--obligation", choice])
     assert cli.main(args + ["init-config"]) == 0
-    choice = choice or "50"
+    choice = choice or "10"
     assert capsys.readouterr().out.splitlines()[0] == line
     initialized = path.read_text()
     assert f"\nobligation = {choice}\n" in initialized

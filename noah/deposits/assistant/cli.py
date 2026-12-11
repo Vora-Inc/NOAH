@@ -80,8 +80,8 @@ def _parser():
     p.add_argument(
         "--obligation",
         choices=("10", "50"),
-        help="the subnet rule this advice uses: 50 for current Mainnet V2.1 (default), 10 after your validator "
-        "activates V2.2. Overrides [deposit] obligation in the settings file.",
+        help="the subnet rule this advice uses: 10 for current Mainnet V2.2 (default, from scoring day 1359, "
+        "December 8, 2026 UTC), 50 for a V2.1 day before that switch. Overrides [deposit] obligation in the settings file.",
     )
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("init-config", help="write an example settings file (never overwrites)")

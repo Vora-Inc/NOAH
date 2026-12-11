@@ -1,7 +1,7 @@
 # Noah deposit helper: ongoing contributions
 
 **Current public limitation:** the standard deposit command transfers native NOAH.
-Native NOAH earns zero scoring credit under current Mainnet V2.1 and V2.2.
+Native NOAH earns zero scoring credit under Mainnet V2.1 and V2.2.
 `preview`, `deposit` and `run-once` therefore refuse on Mainnet and public Testnet,
 and explicit V2.2/10% refuses on every chain, before any intent or signature.
 This helper does not yet provide a reviewed public foreign-alpha/root-TAO sender.
@@ -88,10 +88,10 @@ to start.
 | `stake_position` | `miner` or `validator`, see below. Default `miner`. |
 | `[ark] ark_coldkey` | The official Ark address. |
 | `designated_validator_hotkey` | The designated Ark Validator. Required (or set the environment variable `NOAH_VALIDATOR_HOTKEY`). It must differ from your miner hotkey. |
-| `[deposit] obligation` | The subnet rule the advice uses: `50` (current Mainnet V2.1, the default) or explicit `10` (V2.2). See section 3. `--obligation` on the command line overrides it. |
+| `[deposit] obligation` | The subnet rule the advice uses: `10` (current Mainnet V2.2, the default, from scoring day 1359 / December 8, 2026 UTC) or explicit `50` (a V2.1 day before that). See section 3. `--obligation` on the command line overrides it. A file that already sets `50` keeps 50. |
 | `native_scoring_policy` | Absent by default: native scoring sends refuse. Only `private-legacy-50` is accepted for an explicitly reviewed, genesis-pinned private legacy test; never for public chains or V2.2. |
 | `mode` | `custom`, `fixed`, `percent` or `maintenance`, see section 4. |
-| `percent` | For `percent` mode: above 0 up to 100. Leave it unset to send exactly your obligation (50 by default). |
+| `percent` | For `percent` mode: above 0 up to 100. Leave it unset to send exactly your obligation (10 by default). |
 | `amount_noah` | For `custom` and `fixed` modes. |
 | `cap_noah` | Optional maximum per transaction. |
 | `minimum_noah` | Optional. Deposits smaller than this are skipped. |
@@ -122,26 +122,30 @@ private-test purchase command below can buy stake using a fixed free-TAO budget.
 
 There is no fixed entry payment for current Mainnet starters. Choose an amount
 from actual earnings and contribution evidence under the ongoing target.
-V2.1 days: 50% obligation, bonus 0 at 50% / 40 at 75%. From the V2.2 switch day: 10% obligation, bonus 0 at 10% / 40 at 15%.
+Scoring days before 1359 keep a 50% obligation, with a bonus of 0 at 50% and 40 at 75%. From scoring day 1359 (December 8, 2026 UTC) the current rule is a 10% obligation, with a bonus of 0 at 10% and 40 at 15%.
+The obligation is due the UTC day after the earnings, and that later day chooses the rate. Deposits counted on day 1359 (December 8, 2026 UTC) are the first at 10%: they cover 10% of eligible earnings from day 1358 (December 7, 2026 UTC). Earnings on day 1359 are due at 10% on day 1360 (December 9, 2026 UTC). Deposits counted on day 1358 (December 7) are the last at 50%: they cover 50% of earnings from day 1357 (December 6, 2026 UTC). Earlier unpaid debt is not reduced.
 
 The helper does not work out which rule applies from dates or the chain. You choose it with one
 setting, `obligation`, and every amount, warning and message follows it:
 
-- `10`: V2.2, only after your validator activates that policy. Send 10% of your daily earnings. The contribution bonus is 0 at 10%
-  and full at 15%.
-- `50` (the default): current Mainnet V2.1. Existing files without this setting also use 50.
+- `10` (the default): current Mainnet V2.2, from scoring day 1359 (December 8, 2026 UTC). Send 10% of your daily earnings. The contribution bonus is 0 at 10%
+  and full at 15%. A settings file that omits this key also uses 10.
+- `50`: a V2.1 day before scoring day 1359. Send 50% of that day's earnings. The contribution bonus on those days is 0 at 50% and full at 75%.
 
-Set it in the file (`[deposit] obligation = 50`) or for one run with `--obligation 10` or
+Set it in the file (`[deposit] obligation = 10`) or for one run with `--obligation 10` or
 `--obligation 50`, which overrides the file. Every run prints the rule first, for example:
 
 ```
-Rule: V2.1, 50% of your daily earnings to the Ark (bonus 0 at 50%, full at 75%). Once your validator is on V2.2, rerun with --obligation 10.
+Rule: V2.2, 10% of your daily earnings to the Ark (bonus 0 at 10%, full at 15%). Current Mainnet from scoring day 1359 (December 8, 2026 UTC). Use --obligation 50 only for a V2.1 day before that.
 ```
 
-Installing this release does not activate V2.2. Keep `obligation = 50` on current Mainnet;
-select `10` only after its validator activates V2.2. An explicit setting in an existing file
-is preserved, so review any file previously created with `obligation = 10`.
-The helper does not determine starter eligibility or build that evidence for you.
+An explicit setting in an existing file is preserved. A file created earlier with
+`obligation = 50` still uses 50 until you change it. The helper does not determine
+starter eligibility or build that evidence for you. Selecting 10 describes the
+live scoring rule. This helper still has no reviewed public foreign-alpha or
+root-TAO sender, so a 10% run refuses before signing. The only send route it
+still executes is an explicit private legacy 50% test, which requires
+`obligation = 50` together with `native_scoring_policy = private-legacy-50`.
 
 For a deliberately chosen one-time amount, set `mode = custom` and set
 `amount_noah` to your reviewed amount. The stake must already be spendable in the
@@ -224,7 +228,8 @@ Preview calculates and explains. It sends nothing:
 
 ```
 noah-miner --config noah-deposit.ini preview
-noah-miner --obligation 50 --config noah-deposit.ini preview   # only while your validator is on V2.1
+noah-miner --obligation 10 --config noah-deposit.ini preview   # current Mainnet V2.2, scoring day 1359
+noah-miner --obligation 50 --config noah-deposit.ini preview   # a V2.1 day before scoring day 1359
 ```
 
 Output shape: a header listing your miner hotkey, your coldkey, the official Ark and the
@@ -444,5 +449,5 @@ signer state cannot establish that fact and remains blocked for investigation.
 Changing an address's SS58 network prefix does not create a new owner, miner or
 plan. Full fixed NOAH amount and lifetime capacity are checked before buying.
 
-Under Mainnet V2.1, effective November 24, 2026 at 00:00 UTC, use qualifying
-foreign subnet alpha or root TAO. A SN82 NOAH deposit earns zero miner credit. Confirm the active validator policy before signing.
+Under Mainnet V2.1 from November 24, 2026 at 00:00 UTC, and under V2.2, use qualifying
+foreign subnet alpha or root TAO. A SN82 NOAH deposit earns zero miner credit. From scoring day 1359 (December 8, 2026 UTC) the obligation is 10% of the previous UTC day's eligible earnings. Confirm the scoring rules before signing.

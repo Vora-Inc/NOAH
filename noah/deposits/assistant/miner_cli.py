@@ -92,8 +92,8 @@ def main(argv=None, *, transaction_runner=None, default_config=None):
     common.add_argument('--config', default=default_config or
                         os.environ.get('NOAH_DEPOSIT_CONFIG', 'noah-deposit.ini'))
     common.add_argument('--obligation', choices=('10', '50'),
-                        help='subnet rule for deposit advice: 50 for current Mainnet V2.1 (default), 10 after your '
-                             'validator activates V2.2')
+                        help='subnet rule for deposit advice: 10 for current Mainnet V2.2 (default, from scoring day 1359, '
+                             'December 8, 2026 UTC), 50 for a V2.1 day before that switch')
     settings, remaining = common.parse_known_args(argv)
     # Forward report grammar without changing deposit config or signing rules.
     if remaining and remaining[0] == 'report':

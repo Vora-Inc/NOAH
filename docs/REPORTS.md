@@ -2,7 +2,7 @@
 
 Mainnet activated V2 scoring, the optional daily reporting bonus, weekly
 assignments and temporary miner burn on November 20, 2026. These report and burn
-settings continue under V2.1, effective November 24, 2026 at 00:00 UTC. Shipping
+settings continued under V2.1, effective November 24, 2026 at 00:00 UTC. V2.2 is the live Mainnet scoring mode from scoring day 1359 (December 8, 2026 UTC), and its deposit obligation is 10%. Shipping
 defaults remain Legacy scoring, reports OFF and burn OFF. Mainnet report
 submission requires an explicit per-command opt-in.
 

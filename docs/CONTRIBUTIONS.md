@@ -1,10 +1,10 @@
-> Mainnet uses V2.1 (`points-204040-v6`, policy/6) from November 24, 2026 at 00:00 UTC (scoring day 1345). V2 (`points-204040-v5`, policy/5) remains the policy for its earlier results.
+> Mainnet uses V2.2 (`points-204040-v2-2`, policy/7) from December 8, 2026 at 00:00 UTC (scoring day 1359). The current deposit obligation is 10% of the previous UTC day's eligible earnings, and the contribution bonus is 0 at a 10% lifetime ratio and 40 at 15%. Scoring days before 1359 keep the V2.1 (`points-204040-v6`, policy/6) 50% obligation and the bonus of 0 at 50% and 40 at 75%, from November 24, 2026 at 00:00 UTC (scoring day 1345). V2 (`points-204040-v5`, policy/5) remains the policy for its earlier results.
 
 > [Older contribution rules](LEGACY_CONTRIBUTIONS.md) remain available for historical replay.
 
 # Contribution rules
 
-> **Current Mainnet entry policy:** V2.1 uses ordinary onboarding without an upfront NOAH purchase, Ark entry deposit or starter pool. Registration fees and ongoing contribution rules apply.
+> **Current Mainnet entry policy:** V2.2 uses ordinary onboarding without an upfront NOAH purchase, Ark entry deposit or starter pool. Registration fees and the 10% ongoing contribution rule apply.
 
 A Noah contribution transfers ownership of staked tokens to the Ark. Staking
 tokens to the Ark Validator while retaining them in your own wallet does not
@@ -60,8 +60,8 @@ An unnamed deposit receives no mining credit.
 
 Under ordinary scoring, a new miner starts with 0.2 points and no
 entry deposit or starter pool. Its actual earnings create the contribution
-obligation the next UTC day (V2.1 days: 50% obligation, bonus 0 at 50% / 40 at 75%. From the V2.2 switch day: 10% obligation, bonus 0 at 10% / 40 at 15%). Qualifying foreign alpha and root TAO can satisfy it. From November 24, 2026
-at 00:00 UTC, V2.1 gives SN82 NOAH deposits zero miner credit and no deposit
+obligation the next UTC day. Scoring days before 1359 keep a 50% obligation, with a bonus of 0 at 50% and 40 at 75%. From scoring day 1359 (December 8, 2026 UTC) the current rule is a 10% obligation, with a bonus of 0 at 10% and 40 at 15%. The obligation is due the UTC day after the earnings, and that later day chooses the rate. Deposits counted on day 1359 (December 8, 2026 UTC) are the first at 10%: they cover 10% of eligible earnings from day 1358 (December 7, 2026 UTC). Earnings on day 1359 are due at 10% on day 1360 (December 9, 2026 UTC). Deposits counted on day 1358 (December 7) are the last at 50%: they cover 50% of earnings from day 1357 (December 6, 2026 UTC). Earlier unpaid debt is not reduced. Qualifying foreign alpha and root TAO can satisfy it. From November 24, 2026
+at 00:00 UTC, V2.1 and V2.2 give SN82 NOAH deposits zero miner credit and no deposit
 penalty. Existing prepaid balances carry forward. Read [ordinary scoring](ORDINARY_SCORING.md)
 for conversion, bonuses, prepayment, debt and catch-up rules.
 
@@ -102,11 +102,13 @@ Unused coverage is held for future earnings without a cap or expiry. If you
 already have a shortfall, surplus contributions repay it before becoming
 advance coverage. No contribution can be spent twice in this accounting.
 
-For example, 100 NOAH of eligible earnings creates a 50 NOAH obligation. If
-you make qualifying contributions worth 70 NOAH-equivalent, 20 remains
-available for later obligations. If you first contribute 30 and later
-contribute 20 NOAH-equivalent, the later payment clears the shortfall. These examples exclude any preserved
-legacy entry credit and assume no other earnings or deposits in the interval.
+For example, under the current 10% rule, 100 NOAH of eligible earnings creates
+a 10 NOAH obligation. Qualifying contributions worth 30 NOAH-equivalent leave
+20 available for later obligations. A first contribution of 4 NOAH-equivalent
+leaves a 6 NOAH shortfall, and a later contribution of 6 clears it. On a V2.1
+day before scoring day 1359, the same 100 of earnings created a 50 NOAH
+obligation. These examples exclude any preserved legacy entry credit and
+assume no other earnings or deposits in the interval.
 
 That is the coverage calculation. Your score also depends on maturity, cumulative contribution and
 streak history. Clearing a debt does not turn every previous missed day into
@@ -114,7 +116,7 @@ an on-time contribution. The [scoring guide](SCORING.md) separates those parts.
 
 ## Other subnet tokens and root TAO
 
-V2.1 accepts attributed eligible foreign alpha and root TAO. SN82 NOAH
+V2.1 and V2.2 accept attributed eligible foreign alpha and root TAO. SN82 NOAH
 receipts remain visible in raw deposit history and earn zero new credit. Foreign/root value is converted once to NOAH-equivalent using the
 verified block immediately before its receipt, applying the lower of the
 foreign/NOAH EMA ratio and spot-price ratio. Root TAO has a one-TAO numerator.

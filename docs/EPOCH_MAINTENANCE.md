@@ -1,8 +1,8 @@
 # Daily scoring and epoch publication
 
-> Mainnet uses V2.1 (`points-204040-v6`, policy/6) from November 24, 2026 at 00:00 UTC (scoring day 1345). V2 (`points-204040-v5`, policy/5) remains the policy for its earlier results.
+> Mainnet uses V2.2 (`points-204040-v2-2`, policy/7) from December 8, 2026 at 00:00 UTC (scoring day 1359). The current deposit obligation is 10% of the previous UTC day's eligible earnings, and the contribution bonus is 0 at a 10% lifetime ratio and 40 at 15%. Scoring days before 1359 keep the V2.1 (`points-204040-v6`, policy/6) 50% obligation and the bonus of 0 at 50% and 40 at 75%, from November 24, 2026 at 00:00 UTC (scoring day 1345). V2 (`points-204040-v5`, policy/5) remains the policy for its earlier results.
 
-Under ordinary V2 and V2.1 scoring, daily calculations produce ordinary
+Under ordinary V2, V2.1 and V2.2 scoring, daily calculations produce ordinary
 weights without a starter allocation. Epoch collection gathers finalized history;
 epoch republication refreshes the latest verified ordinary vector. It does not
 recompute the daily score and does not require a starter guard.

@@ -1,6 +1,6 @@
 # Noah & the Ark — Bittensor Subnet 82
 
-> Mainnet uses V2.1 (`points-204040-v6`, policy/6) from November 24, 2026 at 00:00 UTC (scoring day 1345). V2 (`points-204040-v5`, policy/5) remains the policy for its earlier results.
+> Mainnet uses V2.2 (`points-204040-v2-2`, policy/7) from December 8, 2026 at 00:00 UTC (scoring day 1359). The current deposit obligation is 10% of the previous UTC day's eligible earnings, and the contribution bonus is 0 at a 10% lifetime ratio and 40 at 15%. Scoring days before 1359 keep the V2.1 (`points-204040-v6`, policy/6) 50% obligation and the bonus of 0 at 50% and 40 at 75%, from November 24, 2026 at 00:00 UTC (scoring day 1345). V2 (`points-204040-v5`, policy/5) remains the policy for its earlier results.
 
 Noah scores registered miners on eligible NOAH earnings and qualifying
 contributions to the Ark. The Noah Validator reads finalized chain records,
@@ -38,17 +38,20 @@ weights, and Noah's two validator roles.
 ## Miner participation
 
 See [ordinary scoring](docs/ORDINARY_SCORING.md) for
-V2.1 and V2.2 rules and examples. A new eligible miner begins with 0.2 ordinary points,
+V2, V2.1 and V2.2 rules and examples. A new eligible miner begins with 0.2 ordinary points,
 without an upfront purchase, entry deposit, starter pool or five-NOAH allowance.
 Actual earnings are subject to a contribution obligation the following UTC day.
-V2.1 days: 50% obligation, bonus 0 at 50% / 40 at 75%. From the V2.2 switch day: 10% obligation, bonus 0 at 10% / 40 at 15%.
+Scoring days before 1359 keep a 50% obligation, with a bonus of 0 at 50% and 40 at 75%. From scoring day 1359 (December 8, 2026 UTC) the current rule is a 10% obligation, with a bonus of 0 at 10% and 40 at 15%.
+The obligation is due the UTC day after the earnings, and that later day chooses the rate. Deposits counted on day 1359 (December 8, 2026 UTC) are the first at 10%: they cover 10% of eligible earnings from day 1358 (December 7, 2026 UTC). Earnings on day 1359 are due at 10% on day 1360 (December 9, 2026 UTC). Deposits counted on day 1358 (December 7) are the last at 50%: they cover 50% of earnings from day 1357 (December 6, 2026 UTC). Earlier unpaid debt is not reduced.
 From November 24, 2026 at 00:00 UTC, SN82 NOAH deposited into the Ark earns
 zero miner credit. Qualifying foreign subnet alpha and root TAO can satisfy
 the obligation. Existing prepaid balances carry forward. There is no miner daemon or axon to run.
 
 Mainnet enabled V2, the optional [daily reporting bonus](docs/REPORTS.md),
 weekly assignments and temporary miner burn on November 20, 2026. V2.1
-keeps reporting and burn in effect. In bonus mode,
+kept reporting and burn in effect from November 24, 2026. V2.2 is the live
+Mainnet scoring mode from scoring day 1359 and changes the deposit obligation
+to 10%. In bonus mode,
 accurate, timely backing reports can add up to 20 points, adjusted for V2 maturity
 and debt. Missing a report leaves ordinary scoring intact. Reporting uses the
 miner report CLI and is separate from making deposits; it does not require an
@@ -79,7 +82,7 @@ After `./scripts/install.sh`, run this wallet-free saved example:
 code version. It does not verify those inputs against the chain or prove that
 weights were published. See [score verification](docs/VERIFYING_SCORES.md).
 
-The [ordinary scoring guide](docs/ORDINARY_SCORING.md) identifies the V2 and V2.1 policies.
+The [ordinary scoring guide](docs/ORDINARY_SCORING.md) identifies the V2, V2.1 and V2.2 policies.
 Historical modes remain available for replay; verify the mode in live calculation evidence.
 Public role addresses are in the [address reference](docs/reference/WALLET_ADDRESSES.md).
 Check current chain state and announcements before using either for a live
