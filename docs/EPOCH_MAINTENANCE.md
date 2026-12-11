@@ -30,3 +30,9 @@ Preserve publication intents and receipts across restarts. Resolve an uncertain
 submission before sending again. See [publication recovery](runbooks/publication-status-unknown.md).
 [Legacy epoch maintenance](LEGACY_EPOCH_MAINTENANCE.md) describes older modes,
 including their separate starter guard; do not run it as a V5 requirement.
+
+## Ordinary maintenance after a registration replacement
+
+A closed-day calculation and its publication receipt remain immutable. A replacement miner must never receive the former holder's score. In zero-burn ordinary mode, a separate maintenance proof can resend the effective weights already stored on-chain when both finalized readers agree that the only removed weights belong to changed registrations. Surviving recipients keep their stored weights; new identities receive zero.
+
+This path requires an authenticated daily source and known last publication, preserved report and producer proofs, unchanged policy and recipient ownership, and no unresolved send. The largest surviving stored weight must remain 65,535, so replay cannot renormalize other recipients. Any other weight change, loss of the maximum, owner payment, new nonzero recipient, additional registration drift or expired scoring day refuses before signing. Runtime, nonce, mortality, intent persistence and exact applied-weight verification remain mandatory. A new closed day still requires its own normal calculation.
