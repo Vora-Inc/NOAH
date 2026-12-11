@@ -23,16 +23,16 @@ PERCENT = "percent"
 MAINTENANCE = "maintenance"
 MODES = (CUSTOM, FIXED, PERCENT, MAINTENANCE)
 
-# The one explicit rule setting: 50 (current Mainnet V2.1 default) or explicit 10 (V2.2). The assistant
-# never infers the rule from dates or the chain; the miner chooses it.
+# The miner chooses the rule. The assistant never infers it from dates or the chain.
+# 10 is current Mainnet V2.2 (scoring day 1359, December 8, 2026 UTC). 50 is a V2.1 day before that.
 OBLIGATIONS = {10: 1000, 50: 5000}
-DEFAULT_OBLIGATION = 50
+DEFAULT_OBLIGATION = 10
 REQUIRED_CONTRIBUTION_BP = OBLIGATIONS[DEFAULT_OBLIGATION]
 SUGGESTED_PERCENT = DEFAULT_OBLIGATION
 
 _RULES = {
-    1000: ("V2.2", 10, 10, 15, "If your validator is still on V2.1, rerun with --obligation 50."),
-    5000: ("V2.1", 50, 50, 75, "Once your validator is on V2.2, rerun with --obligation 10."),
+    1000: ("V2.2", 10, 10, 15, "Current Mainnet from scoring day 1359 (December 8, 2026 UTC). Use --obligation 50 only for a V2.1 day before that."),
+    5000: ("V2.1", 50, 50, 75, "That rate is only for a day before scoring day 1359 (December 8, 2026 UTC). Current Mainnet uses --obligation 10."),
 }
 
 

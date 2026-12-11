@@ -239,3 +239,40 @@ def test_typescript_independently_validates_signed_approval(tmp_path, signed):
     assert check(APPROVAL.metadata, alias) == 2
     path.write_bytes(path.read_bytes() + b'x')
     assert check(APPROVAL.metadata) == 2
+
+
+def test_distributed_finney_502_registry_in_python_and_typescript(monkeypatch):
+    root = Path(__file__).resolve().parents[3]
+    registry = root / 'runtime-approvals/finney.approvals'
+    key = (root / 'runtime-approvals/finney-public-key.txt').read_text().strip()
+    data = registry.read_bytes()
+    registry_sha256 = 'a949c67ce0cae7881556186301b08f87be6ede5cacc2b92e58e92d2ca90b8291'
+    assert hashlib.sha256(data).hexdigest() == registry_sha256
+    rows = verify(data, key)
+    genesis = '0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03'
+    code = '0x75c89480832a120dff0163a2abca837efd5b6ed6ea9da3e23ddb8efefff949d3'
+    metadata = 'ba1dcb66dce0d214d35a373b2bf296ca2a50f94a43d7ae4568d9433d3bed1385'
+    assert {spec for chain, spec in rows if chain == genesis} == {497, 498, 499, 501, 502}
+    row = rows[(genesis, 502)]
+    assert row.metadata == metadata and row.source == '5bc718c48d93444b17787504affebda7999fd53a'
+    monkeypatch.setenv('NOAH_RUNTIME_APPROVALS', str(registry))
+    monkeypatch.setenv('NOAH_RUNTIME_APPROVAL_KEY', key)
+    for capability in ('burn', 'ema', 'reports', 'token', 'weights'):
+        assert lookup(genesis, 502, 3, code, capability) == row
+        assert lookup(genesis, 502, 2, code, capability) is None
+        assert lookup(genesis, 502, 3, '0x' + '00' * 32, capability) is None
+    script = '''
+        const { approvedMetadata } = await import(process.argv[1]);
+        const [genesis, code, metadata] = process.argv.slice(2);
+        for (const capability of ['burn', 'ema', 'reports', 'token', 'weights']) {
+            if (approvedMetadata(genesis, 502, 3, code, capability) !== metadata
+                || approvedMetadata(genesis, 502, 2, code, capability) !== undefined) process.exit(2);
+        }
+    '''
+    result = subprocess.run(
+        ['node', '--input-type=module', '-e', script,
+         (root / 'verification/noah-ts/src/runtime_compatibility.ts').as_uri(), genesis, code, metadata],
+        env={'PATH': os.environ['PATH'], 'NOAH_RUNTIME_APPROVALS': str(registry),
+             'NOAH_RUNTIME_APPROVAL_KEY': key}, check=False,
+    )
+    assert result.returncode == 0

@@ -1,8 +1,8 @@
 # Miner quickstart: Finney mainnet
 
-For Finney runtime 501, configure the [signed runtime registry](RUNTIME_COMPATIBILITY.md#install-the-reviewed-finney-registry) before using proof-backed deposit tools. The report CLI bundles its 501 report pins; other runtime consumers use the configured registry and public verification key.
+For Finney runtime 502, configure the [signed runtime registry](RUNTIME_COMPATIBILITY.md#install-the-reviewed-finney-registry) before using proof-backed deposit tools. Runtime 502 reports and other runtime consumers require the configured registry and public verification key. Bundled 501 report pins remain available for historical reads.
 
-> Mainnet uses V2.1 (`points-204040-v6`, policy/6) from November 24, 2026 at 00:00 UTC (scoring day 1345). V2 (`points-204040-v5`, policy/5) remains the policy for its earlier results.
+> Mainnet uses V2.2 (`points-204040-v2-2`, policy/7) from December 8, 2026 at 00:00 UTC (scoring day 1359). The current deposit obligation is 10% of the previous UTC day's eligible earnings, and the contribution bonus is 0 at a 10% lifetime ratio and 40 at 15%. Scoring days before 1359 keep the V2.1 (`points-204040-v6`, policy/6) 50% obligation and the bonus of 0 at 50% and 40 at 75%, from November 24, 2026 at 00:00 UTC (scoring day 1345). V2 (`points-204040-v5`, policy/5) remains the policy for its earlier results.
 
 Mainnet uses ordinary onboarding with no starter pool or entry payment.
 See [ordinary scoring](ORDINARY_SCORING.md).
@@ -125,12 +125,12 @@ An eligible new miner begins with 0.2 points after the first completed-day
 calculation with verified identity/history, successful publication and chain
 application. No upfront deposit is required. There is no shared pool or allowance.
 Actual earnings on UTC day D create an obligation during D+1, assessed at its
-close. V2.1 days: 50% obligation, bonus 0 at 50% / 40 at 75%. From the V2.2 switch day: 10% obligation, bonus 0 at 10% / 40 at 15%. Read [the complete examples](ORDINARY_SCORING.md).
+close. Scoring days before 1359 keep a 50% obligation, with a bonus of 0 at 50% and 40 at 75%. From scoring day 1359 (December 8, 2026 UTC) the current rule is a 10% obligation, with a bonus of 0 at 10% and 40 at 15%. The obligation is due the UTC day after the earnings, and that later day chooses the rate. Deposits counted on day 1359 are the first at 10% and cover earnings from day 1358 (December 7, 2026 UTC). Deposits counted on day 1358 are the last at 50% and cover earnings from day 1357 (December 6, 2026 UTC). Read [the complete examples](ORDINARY_SCORING.md).
 
 ## 5. Make ongoing contributions when appropriate
 
-Contribute the day's obligation share of eligible earnings (50% on V2.1 days, 10% from the
-V2.2 switch day) or equivalent qualifying foreign/root value.
+Contribute the day's obligation share of eligible earnings (10% from scoring day 1359,
+December 8, 2026 UTC; 50% on earlier V2.1 days) or equivalent qualifying foreign/root value.
 Prepaid credit can cover the obligation; a daily consistency bonus additionally
 requires a real payment that meets that day's obligation. Uncovered debt halves
 the last compliant score on the first day and sets it to zero on the second.
@@ -165,7 +165,7 @@ to register or enter ordinary scoring. `init-config` writes a **generic test
 network** example; do not send using its defaults. Create your local file:
 
 ```sh
-noah-miner --obligation 50 --config noah-mainnet-deposit.ini init-config
+noah-miner --obligation 10 --config noah-mainnet-deposit.ini init-config
 ```
 
 Edit that file with the following network mapping and your own wallet details.
@@ -182,7 +182,7 @@ Keep each comment on its own line. A label alone does not select a network.
 | `stake_position` | `miner` when contributing earnings staked to your miner hotkey |
 | `[ark] ark_coldkey` | `5EL1nNebm9e3iKBz3G8vELKYqYVWN4iyda8a79esydKBsba3` |
 | `designated_validator_hotkey` | `5DLQGc9DoabXWGp4s4vktHyGEA3itg8twResPfDZ4qw8RZJV` |
-| `[deposit] obligation` | `50` for current Mainnet V2.1; select `10` only after confirmed V2.2 activation |
+| `[deposit] obligation` | `10` for current Mainnet V2.2 (scoring day 1359, December 8, 2026 UTC). Use `50` only for a V2.1 day before that switch. A file that already sets `50` keeps 50 until you edit it |
 | `[deposit] mode` | `custom` for an individually reviewed amount |
 | `amount_noah` | Your chosen ongoing contribution, based on actual earnings and credit |
 | `reserve_noah` | Your chosen amount to retain; the generic example reserves one NOAH |
@@ -206,9 +206,8 @@ The preview contacts the chain and refuses the unsupported native-NOAH scoring
 route. This is expected; no payment is prepared. See the [helper's current
 limitations](../noah/deposits/assistant/USAGE.md).
 
-### Mainnet V2.1 deposit rule
+### Mainnet deposit credit
 
 From November 24, 2026 at 00:00 UTC, SN82 NOAH deposited into the Ark earns
-zero miner credit. Qualifying foreign subnet alpha and root TAO continue to
-count. V2 prepaid balances carry forward. Check the scoring rules and the
-active validator policy before making a deposit.
+zero miner credit. That remains true under V2.2. Qualifying foreign subnet alpha and root TAO continue to
+count. V2 prepaid balances carry forward. From scoring day 1359 (December 8, 2026 UTC) the obligation on the following UTC day is 10% of eligible earnings. Check the scoring rules before making a deposit.

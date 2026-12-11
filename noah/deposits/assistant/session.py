@@ -143,7 +143,7 @@ def require_native_scoring_route(config, connection):
 
     reason = (
         "This helper's standard deposit transfers native NOAH, which earns no scoring credit "
-        "under current Mainnet V2.1 or V2.2. No reviewed public foreign-alpha/root-TAO "
+        "under Mainnet V2.1 and V2.2. No reviewed public foreign-alpha/root-TAO "
         "contribution sender is available here. This attempt will not sign or send a new NOAH transfer. "
         "Only an explicitly configured, genesis-pinned private legacy-50 test route is supported."
     )

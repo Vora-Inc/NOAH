@@ -96,9 +96,9 @@ designated_validator_hotkey = ARK_VALIDATOR_HOTKEY_ADDRESS
 # Standard NOAH scoring transfers are unavailable on Mainnet/Public Testnet and V2.2.
 # No public creditable foreign/root send route is provided by this helper.
 # Do not add a private test policy to bypass this refusal.
-# obligation: 50 for current Mainnet V2.1 (default); select 10 only after V2.2 activation.
-# --obligation on the command line overrides this.
-obligation = 50
+# obligation: 10 for current Mainnet V2.2 (default, scoring day 1359 / December 8, 2026 UTC).
+# Use 50 only for a V2.1 day before that switch. --obligation on the command line overrides this.
+obligation = 10
 # mode: custom | fixed | percent | maintenance
 mode = percent
 # percent: leave unset to send exactly your obligation; set it only to choose another share.

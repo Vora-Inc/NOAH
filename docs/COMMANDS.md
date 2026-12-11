@@ -31,14 +31,14 @@ Report processing, V2 scoring and burn are independent. Shipping defaults are
 `NOAH_REPORT_GATE_ENABLED=false`, `NOAH_WEEKLY_ASSIGNMENTS=false`,
 `NOAH_SCORING_MODE=legacy` and `NOAH_BURN_ALLOCATION_BPS=0`. Mainnet enabled V2 on November 20, 2026, explicitly selected
 `NOAH_REPORT_REWARD=bonus-20` with reports ON, and enabled temporary `9800` burn. These report and burn
-settings continue with V2.1 from November 24, 2026 at 00:00 UTC.
+settings continued with V2.1 from November 24, 2026 at 00:00 UTC. V2.2 is the live Mainnet scoring mode from scoring day 1359 (December 8, 2026 UTC), with a 10% deposit obligation. Report and burn settings are separate from that obligation.
 Nonzero burn requires ordinary V2, V2.1 or V2.2 scoring; separate settings do not imply every combination is supported.
 In bonus mode, missing a report leaves ordinary V2 scoring intact; accurate
 reporting can add up to 20 points subject to maturity and debt. The default reward
 selector `gate` retains the older penalty behavior and differs from the live Mainnet bonus mode.
 See [Reports](REPORTS.md) for policy, reward and burn limits.
 
-The validator supports direct report-aware publication with Legacy, V2 or V2.1.
+The validator supports direct report-aware publication with Legacy, V2, V2.1 or V2.2.
 Startup requires a valid frozen report policy, a matching mining subnet and an
 explicitly selected
 isolated report worker loading this exact source. Network and retained activation

@@ -45,7 +45,7 @@ There must be positive ordinary weight: no remainder is assigned to the owner
 and starters are never deliberately allocated the whole mining pool.
 
 Starter earnings count toward the same **contribution target** as other
-eligible earnings. V2.1 days: 50% obligation, bonus 0 at 50% / 40 at 75%. From the V2.2 switch day: 10% obligation, bonus 0 at 10% / 40 at 15%. They are not an unconditional gift. Early contributions are
+eligible earnings. Scoring days before 1359 keep a 50% obligation, with a bonus of 0 at 50% and 40 at 75%. From scoring day 1359 (December 8, 2026 UTC) the current rule is a 10% obligation, with a bonus of 0 at 10% and 40 at 15%. The obligation is due the UTC day after the earnings. Deposits counted on day 1359 are the first at 10% and cover earnings from day 1358 (December 7, 2026 UTC). They are not an unconditional gift. Early contributions are
 retained, but ordinary weight and starter weight are not stacked. After the
 allowance is exhausted, ordinary scoring determines rewards. Without contribution
 credit there is no ordinary score. A daily scoring boundary may delay that
@@ -54,7 +54,7 @@ unidentified transfer or expect a deposit to bypass receipt validation.
 
 ## What does not change
 
-The ordinary formula, contribution target (50% on V2.1 days, 10% from the V2.2 switch day), 2x contribution cap, decay, consistency, debt,
+The ordinary formula, contribution target (50% before scoring day 1359, 10% from December 8, 2026 UTC), 2x contribution cap, decay, consistency, debt,
 prepaid and foreign-token matching rules remain unchanged. Existing qualifying
 entry receipts retain their original ten-NOAH credit and original receipt dates.
 Those tokens are excluded from ongoing contributions exactly once. The profile

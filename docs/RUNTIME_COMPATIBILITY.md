@@ -14,9 +14,21 @@ pins, including stake coverage and commitment quota. Runtime 501 reports need
 transaction version 3 and no feed configuration. Spec 500 was never live on
 Finney; 499 was followed directly by 501.
 
+Runtime 502 requires the signed registry for reports as well as the other
+consumers. The approval binds transaction version 3, WASM code hash
+`0x75c89480832a120dff0163a2abca837efd5b6ed6ea9da3e23ddb8efefff949d3`,
+V15 metadata SHA-256
+`ba1dcb66dce0d214d35a373b2bf296ca2a50f94a43d7ae4568d9433d3bed1385`
+and upstream tagged source `5bc718c48d93444b17787504affebda7999fd53a`.
+The review compared live WASM bytes and metadata across independent readers.
+The official release binary was unavailable, so an independent comparison of
+that binary with the tagged source remains unverified. The signed approval
+records the reviewed compatibility decision; it does not establish a
+reproducible source-to-binary build. Runtime and publication checks remain active.
+
 ## Install the reviewed Finney registry
 
-This release supplies signed approvals for Finney 497, 498, 499 and **501 / transaction version 3**, covering `burn`, `ema`, `reports`, `token` and `weights`. Bundled report pins cover the report tool; validator weights and token/EMA/burn consumers must also configure this signed registry.
+This release supplies signed approvals for Finney 497, 498, 499, 501 and **502 / transaction version 3**, covering `burn`, `ema`, `reports`, `token` and `weights`. Bundled report pins cover the report tool; validator weights and token/EMA/burn consumers must also configure this signed registry.
 
 The actual public Ed25519 verification value is distributed in [finney-public-key.txt](../runtime-approvals/finney-public-key.txt). It is independent of miner and validator wallets. The SHA-256 fingerprint of its decoded 32 bytes is `c6703e557d01f4276e406c24ae01457c2d4ce3531f9e8fe01ec9a45d84573f89`. Check that fingerprint against your trusted release channel before first use; a download URL alone does not establish trust.
 
@@ -32,11 +44,11 @@ python -B -m noah.chain.runtime_upgrade install \
   --file runtime-approvals/finney.approvals
 ```
 
-The verifier must report `installed` with four entries for this release. The signed registry SHA-256 is `e9717d9ae5b0151306fc8f3fa6a33a8d109ab24a4a785266780e489a6a930fbb`. The installer rejects a bad signature or any update that removes or changes an existing qualification.
+The verifier must report `installed` with five entries for this release. The signed registry SHA-256 is `a949c67ce0cae7881556186301b08f87be6ede5cacc2b92e58e92d2ca90b8291`. The installer rejects a bad signature or any update that removes or changes an existing qualification.
 
 Use an absolute regular path with no symlink aliases. Keep both environment variables available to miner/report processes. Add those same two resolved values to the validator settings file if it starts with `--env`; shell exports do not override that file. Give Python and TypeScript verifiers the same path and key. The file and download URL remain untrusted until signature verification succeeds.
 
-The direct HTTPS feed is `https://raw.githubusercontent.com/Vora-Inc/NOAH/main/runtime-approvals/finney.approvals`. To install from it instead of the packaged file, replace `--file runtime-approvals/finney.approvals` with `--url` and that URL. Keep historical approvals with retained proof evidence.
+After this update is merged, the direct HTTPS feed is `https://raw.githubusercontent.com/Vora-Inc/NOAH/main/runtime-approvals/finney.approvals`. To install from it instead of the packaged file, replace `--file runtime-approvals/finney.approvals` with `--url` and that URL. Keep historical approvals with retained proof evidence.
 
 `--url` accepts an HTTPS endpoint without redirects. A failed fetch or a signed
 document that drops an existing approval leaves the previous file in place.
