@@ -32,7 +32,7 @@
     },
     ".github/workflows/checks.yml": {
       "mode": "100644",
-      "sha256": "68b1a11941d2c70d951ac7175e83970f19f2642513eb4a6f467a867cc2ca2ad3"
+      "sha256": "fea4d7200d4fc3cbfb112b82b80827f5f8eef6ac8078f7890c56246b23298255"
     },
     ".github/workflows/dependency-audit.yml": {
       "mode": "100644",
@@ -56,7 +56,7 @@
     },
     "README.md": {
       "mode": "100644",
-      "sha256": "ea8e43a1b029f45073d9e107c014349260ad479bb13da4baa619b0df078ff601"
+      "sha256": "f2b9cc13f3184b76384bbf2c7b2b9d96a0dc3c4be07bc2d79a6402f794571d00"
     },
     "SECURITY.md": {
       "mode": "100644",
@@ -140,7 +140,7 @@
     },
     "docs/MINER_QUICKSTART.md": {
       "mode": "100644",
-      "sha256": "fbd9fa950617e3680d47dc3545a066f5c06a6dc8a18f1becddad3a4a4de89a87"
+      "sha256": "4bbb586cb8929a0f2e3643cd7ca7618ce77f76afb1be9aeb6edf7e34c2b84e0b"
     },
     "docs/MINER_SETUP.md": {
       "mode": "100644",
@@ -178,9 +178,13 @@
       "mode": "100644",
       "sha256": "292c42b496f4edcf5f99f95a9b49e26bf482b620a1c8fa16cc1617a4c7669170"
     },
+    "docs/RUNTIME_506.md": {
+      "mode": "100644",
+      "sha256": "b78ba6454d4bf343aa91dc66faa6dde7b71364e11a874a2d3e63d95295949464"
+    },
     "docs/RUNTIME_COMPATIBILITY.md": {
       "mode": "100644",
-      "sha256": "b2631df1d1221d7ce6fd3e03975dc80cbc5e67a1a425ede03aae647418f8bfb4"
+      "sha256": "e9cdd475f87881788bad66b66dd926b3b47947f8930a445bf926d67c5d45b9d1"
     },
     "docs/SCORING.md": {
       "mode": "100644",
@@ -196,7 +200,7 @@
     },
     "docs/VALIDATOR_QUICKSTART.md": {
       "mode": "100644",
-      "sha256": "f2175ea17ad02fc7d8d73b7906c14c0f6bf581cc6caf186beec7d526b19e4ffa"
+      "sha256": "6361ab55833dc5502cdc9a6c96e8d78a28ecda4e80eab4f9e24eee8825495221"
     },
     "docs/VERIFYING_SCORES.md": {
       "mode": "100644",
@@ -1254,9 +1258,13 @@
       "mode": "100644",
       "sha256": "0e455c68ea3b2d7effe2bc69786e4df658313b618f21467198bc63816c5a44e3"
     },
+    "noah/core/tests/test_runtime506_transition.py": {
+      "mode": "100644",
+      "sha256": "c01eb915d254619e4721f0601e08a620e24d0780761763eff9f6bc3d7c0f2fe5"
+    },
     "noah/core/tests/test_runtime_compatibility.py": {
       "mode": "100644",
-      "sha256": "9a14d4d940af065523deab04ec483e2db281875e16bc2df964c768a2be5e33f0"
+      "sha256": "c07133912ee94a469d7a5d9f291edd5c110f75a74ddc9e5eff8b04a1be557e30"
     },
     "noah/core/tests/test_runtime_events.py": {
       "mode": "100644",
@@ -2916,7 +2924,7 @@
     },
     "runtime-approvals/finney.approvals": {
       "mode": "100644",
-      "sha256": "a949c67ce0cae7881556186301b08f87be6ede5cacc2b92e58e92d2ca90b8291"
+      "sha256": "d2a0dc7ee1c7217c5f7623c147332073c6a1d00e5a10282f3b6e46d0a52fb381"
     },
     "scripts/build_verification_bundle.py": {
       "mode": "100644",
@@ -3300,9 +3308,9 @@
     }
   },
   "review": {
-    "date": "2026-12-11",
-    "evidence_sha256": "e01e8d5b394c7a96a4a6af0d230fa90aed5b7d9f890d367bb32b8346d8b976c2",
-    "owner": "Codex independent application VEX delta reviewer",
+    "date": "2026-12-15",
+    "evidence_sha256": "97c035a504da89870e50506762aecd302eebef98491e8e9d8a37ed8f158f7d03",
+    "owner": "Codex runtime506 application delta reviewer; independent signature verification",
     "status": "reviewed"
   },
   "schema": "noah.application-vex/1",

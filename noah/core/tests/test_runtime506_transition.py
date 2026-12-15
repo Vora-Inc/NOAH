@@ -7,6 +7,7 @@ production registry. The deployed application need not be upgraded to use it.
 
 from dataclasses import replace
 from hashlib import sha256
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -15,6 +16,7 @@ from noah.chain import burn_context, token_context
 from noah.chain.live import LiveRunnerChain
 from noah.chain.runtime_compatibility import CAPABILITIES, Approval, RuntimeApprovalRequired
 from noah.chain.runtime_upgrade import approved_capabilities, install
+from noah.chain.runtime_compatibility import verify
 from noah.chain.sources import Refusal
 from noah.core.tests.test_runtime_compatibility import signed
 
@@ -155,3 +157,25 @@ def test_506_corruption_or_registry_rollback_preserves_installed_bytes(registry)
         with pytest.raises(ValueError):
             install(path, rejected, key)
         assert path.read_bytes() == data
+
+
+def test_distributed_506_registry_matches_existing_trust_and_historical_rows():
+    service = Path(__file__).resolve().parents[3]
+    folder = service / "runtime-approvals"
+    if not folder.is_dir():
+        folder = service.parents[1] / "_public_release/overlays/public/runtime-approvals"
+    key = (folder / "finney-public-key.txt").read_text().strip()
+    authority_fingerprint_sha256 = "c6703e557d01f4276e406c24ae01457c2d4ce3531f9e8fe01ec9a45d84573f89"
+    assert sha256(bytes.fromhex(key)).hexdigest() == authority_fingerprint_sha256
+    raw = (folder / "finney.approvals").read_bytes()
+    registry_sha256 = "d2a0dc7ee1c7217c5f7623c147332073c6a1d00e5a10282f3b6e46d0a52fb381"
+    assert sha256(raw).hexdigest() == registry_sha256
+    rows = verify(raw, key)
+    assert set(rows) == {(CANDIDATE.genesis, n) for n in (497, 498, 499, 501, 502, 506)}
+    assert rows[(PREVIOUS.genesis, 502)] == PREVIOUS
+    # This assertion uses the real released metadata identity; unit fixtures above
+    # deliberately use synthetic metadata and a disposable signing authority.
+    assert rows[(CANDIDATE.genesis, 506)] == replace(
+        CANDIDATE,
+        metadata="6aca05a77611045215a2c1b5643f5a6099b3042767ae9b59f0f8663c3bb1abbb",
+    )

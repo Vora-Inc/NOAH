@@ -1,6 +1,6 @@
-# Runtime 506 compatibility preparation
+# Runtime 506 compatibility
 
-Status: draft qualification, no production 506 approval shipped.
+Status: qualified signed runtime 506 approval included in this release.
 
 This update targets runtime compatibility for the application version already
 installed by an operator. It does not release NOAH V2.3, change scoring settings,
@@ -28,28 +28,46 @@ performed.
 
 ## Qualification and delivery
 
-The accepted 502-to-506 source interval includes the intermediate Lending,
-RealPaysFee, proxied MEV Shield, account-policy and transaction-wrapper changes.
-The 505-to-506 version-only summary does not qualify this full interval. Review
-report coverage and runtime APIs, swap arithmetic, quota/rollover, historical
-Python/TypeScript proofs, effective Burn defaults, weight layout/readback and
-actual signed proxy/report routes against each consumer's installed dependencies.
-Unsigned call composition alone does not establish signed acceptance.
+The accepted 502-to-506 source interval includes Lending, RealPaysFee,
+proxied MEV Shield, account-policy and transaction-wrapper changes. The complete
+consumer-contract interval was reviewed, including intermediate releases.
+Commitments, report/swap API definitions, swap implementation, staking availability
+helpers, the staked-coverage migration and weight guards are unchanged in the
+compared source files. Slow EMA arithmetic and Burn defaults retain their
+existing behavior. Upstream lending and emission accounting do change live
+balances; readers continue to use exact finalized proofs and runtime simulation.
+This does not assert that all chain economic behavior is unchanged.
+
+The existing application and its installed SDK passed paired token/EMA/Burn,
+quota, staked-coverage, availability/lock and swap-boundary probes. Disposable
+SR25519 fixtures for direct/proxy/sealed weights and both report formats passed
+local signature verification and read-only node validation through semantic
+account guards. No test transaction was broadcast and no production wallet was
+used. Historical Burn/EMA and transaction preparation regressions also passed.
+These checks establish compatibility for the tested consumers, not a successful
+publication by an arbitrary account or a reproducible source build.
 
 The regression tests use an ephemeral test authority and synthetic metadata;
 they check fail-closed admission, historical-row retention, capability separation,
 wrong metadata/transaction/code/genesis, corrupt signatures and rollback refusal.
 They are not production approval bytes or full upstream semantic qualification.
 
-Until qualification and production signing finish, the packaged registry remains
-unchanged. A runtime refusal should remain visible. Do not bypass it or reuse a
-502 approval for 506. After a separately reviewed signed additive registry is
-available, follow [runtime compatibility setup](RUNTIME_COMPATIBILITY.md) with
-the established verification key; preserve every previous row and capability.
-Python and TypeScript must independently verify the exact signed bytes. An
-approval must also be qualified with the operator's existing application and SDK.
+The exact signed registry contains six entries, preserving all previous
+497/498/499/501/502 rows and capabilities and adding 506 for `burn`, `ema`,
+`reports`, `token` and `weights`.
+Registry SHA256: `d2a0dc7ee1c7217c5f7623c147332073c6a1d00e5a10282f3b6e46d0a52fb381`.
+It uses the existing verification key; no new trust authority is introduced.
+Follow [runtime compatibility setup](RUNTIME_COMPATIBILITY.md) to install the
+packaged file or refresh from the direct HTTPS feed. Configure the same resolved
+registry path and key in miner, report, validator and TypeScript verifier
+processes. A downloaded file remains untrusted until its signature verifies.
 
-This preparation intentionally excludes Testnet. Any later direct-Mainnet
-installation needs its own authority and exact installed-version preflight.
+Never bypass a runtime refusal or reuse a 502 approval for 506. Retain prior
+approvals for historical replay. Real account delegation, funding, nonce,
+publication reconciliation and finalized readback remain separate operational
+requirements. Do not clear pending or unknown-send state to force publication.
+
+This runtime update intentionally excludes Testnet. Host installation needs
+its own authority and an exact installed-version preflight.
 Retain pending days, intents, nonce/unknown-send state and accounting history.
 Do not deploy an application artifact from a feature branch for this update.
