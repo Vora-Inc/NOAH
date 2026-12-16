@@ -71,3 +71,15 @@ This runtime update intentionally excludes Testnet. Host installation needs
 its own authority and an exact installed-version preflight.
 Retain pending days, intents, nonce/unknown-send state and accounting history.
 Do not deploy an application artifact from a feature branch for this update.
+
+## Runtime 507
+
+The signed feed now includes runtime 507 and preserves all six earlier approvals. Official production WASM matches both finalized readers. Source: `c105acbefb108ef76170fcffeedd01a676ae2b40`. Transaction version remains 3. The child-key threshold fix affects an operation NOAH does not call. Installed consumer reads and five disposable signing routes passed without broadcasting.
+
+Registry SHA256: 46a3403e83fe9df3c700a0543345dfffb5dafc492a5a3821474306b21ff4a3db
+
+Code: `0x86a0dc0fc83da66ed325cbce1e79577504cba3aa36d7793c83c2bd70ae69506a`
+
+V15 metadata SHA256: 9dad743ff8e5c274eea9139314f5cf8350dcc563cbe3ecf92106887ea544310c
+
+Use the existing verification key and installation commands above to refresh the additive registry. No application/SDK upgrade or V2.3 release is required. Preserve pending publication state; admission does not prove a new publication succeeded.

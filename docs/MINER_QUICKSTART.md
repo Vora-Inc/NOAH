@@ -1,6 +1,6 @@
 # Miner quickstart: Finney mainnet
 
-For Finney runtime 506, configure the [signed runtime registry](RUNTIME_COMPATIBILITY.md#install-the-reviewed-finney-registry) before using proof-backed deposit tools. Runtime 506 reports and other runtime consumers require the configured registry and public verification key. Bundled 501 report pins remain available for historical reads.
+For Finney runtime 507, configure the [signed runtime registry](RUNTIME_COMPATIBILITY.md#install-the-reviewed-finney-registry) before using proof-backed deposit tools. Runtime 507 reports and other runtime consumers require the configured registry and public verification key. Bundled 501 report pins remain available for historical reads.
 
 > Mainnet uses V2.2 (`points-204040-v2-2`, policy/7) from December 8, 2026 at 00:00 UTC (scoring day 1359). The current deposit obligation is 10% of the previous UTC day's eligible earnings, and the contribution bonus is 0 at a 10% lifetime ratio and 40 at 15%. Scoring days before 1359 keep the V2.1 (`points-204040-v6`, policy/6) 50% obligation and the bonus of 0 at 50% and 40 at 75%, from November 24, 2026 at 00:00 UTC (scoring day 1345). V2 (`points-204040-v5`, policy/5) remains the policy for its earlier results.
 

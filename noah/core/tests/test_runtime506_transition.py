@@ -168,10 +168,10 @@ def test_distributed_506_registry_matches_existing_trust_and_historical_rows():
     authority_fingerprint_sha256 = "c6703e557d01f4276e406c24ae01457c2d4ce3531f9e8fe01ec9a45d84573f89"
     assert sha256(bytes.fromhex(key)).hexdigest() == authority_fingerprint_sha256
     raw = (folder / "finney.approvals").read_bytes()
-    registry_sha256 = "d2a0dc7ee1c7217c5f7623c147332073c6a1d00e5a10282f3b6e46d0a52fb381"
+    registry_sha256 = "46a3403e83fe9df3c700a0543345dfffb5dafc492a5a3821474306b21ff4a3db"
     assert sha256(raw).hexdigest() == registry_sha256
     rows = verify(raw, key)
-    assert set(rows) == {(CANDIDATE.genesis, n) for n in (497, 498, 499, 501, 502, 506)}
+    assert set(rows) == {(CANDIDATE.genesis, n) for n in (497, 498, 499, 501, 502, 506, 507)}
     assert rows[(PREVIOUS.genesis, 502)] == PREVIOUS
     # This assertion uses the real released metadata identity; unit fixtures above
     # deliberately use synthetic metadata and a disposable signing authority.

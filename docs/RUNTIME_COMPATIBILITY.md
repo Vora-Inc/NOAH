@@ -26,14 +26,14 @@ that binary with the tagged source remains unverified. The signed approval
 records the reviewed compatibility decision; it does not establish a
 reproducible source-to-binary build. Runtime and publication checks remain active.
 
-Runtime 506 also requires this registry for reports and all other consumers.
+Runtime 507 also requires this registry for reports and all other consumers.
 It binds transaction version 3, official source
 `536013fa7f00bff3aa254cc818d80d64da4772c9`, compressed WASM code hash
 `0xbe2a94cfee6188af05c86378158c7d417d053f403dd137fca2f73f01404dafcb`
 and explicit V15 metadata digest
 `6aca05a77611045215a2c1b5643f5a6099b3042767ae9b59f0f8663c3bb1abbb`.
 The official released WASM matched complete code bytes from two independent
-finalized Finney readers. See [the 506 qualification](RUNTIME_506.md).
+finalized Finney readers. See [the 506 qualification](RUNTIME_506.md#runtime-507).
 This is compatibility data for the existing application, not a V2.3 release.
 
 ## Install the reviewed Finney registry
