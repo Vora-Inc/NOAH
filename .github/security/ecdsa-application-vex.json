@@ -56,7 +56,7 @@
     },
     "README.md": {
       "mode": "100644",
-      "sha256": "f2b9cc13f3184b76384bbf2c7b2b9d96a0dc3c4be07bc2d79a6402f794571d00"
+      "sha256": "a4c0912df922bbffc8e2325b44cfce51c6d336b940097af4e7742fe6d22ca3aa"
     },
     "SECURITY.md": {
       "mode": "100644",
@@ -180,11 +180,11 @@
     },
     "docs/RUNTIME_506.md": {
       "mode": "100644",
-      "sha256": "03acf746cc72591431cd11eb93ed608fbd9a106f19213c0a095b7dd9ba8200a5"
+      "sha256": "fd95aa90ba71d8cf0d2b6da73c20fbde79f7c117f79ad801afcb36d3aa604c1e"
     },
     "docs/RUNTIME_COMPATIBILITY.md": {
       "mode": "100644",
-      "sha256": "313f03086c8f92617db88b9ea3a00cd8f399821c4f47d5133b5a198d386b46de"
+      "sha256": "a38a23925bf97c5ea13c8b36485229d285d05ac76b35410e9a67533b7de51b7c"
     },
     "docs/SCORING.md": {
       "mode": "100644",

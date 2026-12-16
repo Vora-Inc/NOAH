@@ -55,7 +55,7 @@ They are not production approval bytes or full upstream semantic qualification.
 The exact signed registry contains six entries, preserving all previous
 497/498/499/501/502 rows and capabilities and adding 506 for `burn`, `ema`,
 `reports`, `token` and `weights`.
-Registry SHA256: `d2a0dc7ee1c7217c5f7623c147332073c6a1d00e5a10282f3b6e46d0a52fb381`.
+Registry SHA256: `46a3403e83fe9df3c700a0543345dfffb5dafc492a5a3821474306b21ff4a3db`.
 It uses the existing verification key; no new trust authority is introduced.
 Follow [runtime compatibility setup](RUNTIME_COMPATIBILITY.md) to install the
 packaged file or refresh from the direct HTTPS feed. Configure the same resolved
