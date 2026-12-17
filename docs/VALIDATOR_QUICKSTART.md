@@ -27,7 +27,19 @@ November 20, 2026. From November 24, 2026 at 00:00 UTC it used V2.1
 at 00:00 UTC (scoring day 1359) it uses V2.2 (`points-204040-v2-2`). The deposit
 obligation is 10% of the previous UTC day's eligible earnings; days before 1359
 keep the 50% obligation. Reporting and burn settings are separate from that
-obligation. See [report configuration and commands](REPORTS.md).
+obligation. V2.3 (`points-204040-v2-3`, policy/8) is held: it has no effective day
+yet and is not active on Mainnet. V2.2 remains the live mode. V2.3 adds the
+[Maintenance Deposit](ORDINARY_SCORING.md#maintenance-deposit), starts a newly
+registered seat's history on its registration day, and adds a
+[daily requirement](ORDINARY_SCORING.md#daily-requirement): a forecast commit and a
+Maintenance Deposit every day. To select it, a validator also needs
+`NOAH_FORECAST_LANE_ENABLED=true` with `NOAH_REPORT_REWARD=bonus-110-split-v1`, and
+a source of round documents (`NOAH_FORECAST_ROUND_SIGNER` with
+`NOAH_FORECAST_ROUND_DOCUMENTS`, or `NOAH_FORECAST_PUBLISH_ROUNDS=true`); otherwise
+the settings are refused. Its effective day is the switch day of the installed
+policy/8 document; there is no default and none is set yet. See
+[epoch maintenance](EPOCH_MAINTENANCE.md) for how V2.3 days are held, and
+[report configuration and commands](REPORTS.md).
 
 Legacy retains its existing starter policy: preserve the verified original entry
 snapshot, all financial history and the healthy starter guard. Do not fabricate a

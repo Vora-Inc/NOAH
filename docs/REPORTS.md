@@ -16,12 +16,22 @@ verified unresolved reports earn no bonus; a broken reader, worker or
 evidence package can still stop validator publication rather than authorize an
 unverified result.
 
+Forecast points pay nothing before scoring day 1370 (December 19, 2026 UTC).
+From that day the report bonus is 10 x maturity and forecast points add up to
+100. See [Forecast scoring](FORECAST_SCORING.md).
+
 The V2 bonus is `20 × maturity`: at full maturity it is 20 points; at 1%
 maturity it is 0.2 points. Existing debt rules halve it on the first uncovered
 debt day and remove it from the second. Ordinary eligibility still applies.
 It is at most one bonus per scoring day, not 20 points per submitted report.
 The bonus is an allocation input, not a token payment, deposit, or maturity
 credit. Rewards depend on other miners' scores and the final published weights.
+
+The report bonus is added on top of the ordinary score. It is not inside the
+100-point limit. Up to scoring day 1369 a fully mature miner who earns it can
+reach 120 points a day (100 plus 20 x maturity). From scoring day 1370
+(December 19, 2026 UTC) the report part is 10 x maturity and a forecast part of
+up to 100 is added, so the most is 210.
 
 Reporting and deposit validation remain separate. An accurate report does not
 pay debt or replace an ordinary contribution. Keep using the deposit commands
@@ -434,6 +444,23 @@ directory. To use an external path, pass the corresponding command-line
 option explicitly. The input command does not submit a
 commitment or a reveal.
 
+For the scoring rules, see [Forecast scoring](FORECAST_SCORING.md).
+
+### Daily forecast commit under held V2.3
+
+V2.3 is held and not active. If it is switched on, each seat needs an on-time
+forecast commit for each UTC day's round, from the day after its registration
+day (or from the effective day, for a seat registered before it). On time means
+a `noah-fct-c1` commit for that round from the seat's hotkey, included inside
+the commit window `[B, B + 7200)`, where B is the round's snapshot block, and in
+a block at or before the last block of that UTC day. A commit included before B
+is early and does not count. Only whether the commit was sent counts: the reveal
+and the forecast content are not read. A void round still requires the commit.
+If no round document was accepted for a day, the commit is not required that
+day. That is saved only once the finalized chain reaches 00:00 UTC two days
+after the day began; until then the day waits. Send the commit by 23:55 UTC. See
+[daily requirement](ORDINARY_SCORING.md#daily-requirement).
+
 ## Validator commands
 
 Obtain the round and miner roster from trusted operator configuration. The roster
@@ -593,11 +620,15 @@ steps after approved report activation. Website publication requires its own app
 
 Scoring, report processing and burn are separate settings. Mainnet initially
 selected `NOAH_SCORING_MODE=points-204040-v5` and now uses
-`points-204040-v6`. Mainnet enables
-`NOAH_REPORT_GATE_ENABLED=true`, explicitly sets `NOAH_REPORT_REWARD=bonus-20`,
+`points-204040-v2-2` (V2.2, from scoring day 1359). Mainnet enables
+`NOAH_REPORT_GATE_ENABLED=true`, sets `NOAH_REPORT_REWARD=bonus-110-split-v1` with `NOAH_FORECAST_LANE_ENABLED=true` (the day's reward stays `bonus-20` until scoring day 1370, set by the retained forecast transition file),
 and sets `NOAH_BURN_ALLOCATION_BPS=9800`. These settings are for a separately
 qualified and approved activation; they are not shipping defaults or an
 instruction to enable an installed validator.
+V2.3 (`points-204040-v2-3`, held) needs `NOAH_FORECAST_LANE_ENABLED=true` and a
+source of round documents: `NOAH_FORECAST_ROUND_SIGNER` with
+`NOAH_FORECAST_ROUND_DOCUMENTS`, or `NOAH_FORECAST_PUBLISH_ROUNDS=true`. Otherwise
+the settings are refused.
 Nonzero burn requires ordinary V2, V2.1 or V2.2 scoring; the accepted burn values are only `0` and `9800`.
 Burn activation also requires verified effective `RecycleOrBurn=Burn` behavior.
 An explicit raw Burn value follows the existing verification path. An absent
@@ -741,13 +772,20 @@ with identical financial evidence. `noah-validator report-handoff` only prepares
 a reviewable draft; it never installs configuration or publishes weights.
 
 
-## Optional shared proxy reporting (candidate)
+## Optional shared proxy reporting
 
 This capability requires compatible miner and validator releases. It is not
 activated by installing the CLI. Existing direct-hotkey reporting remains valid.
 A miner may separately authorize a zero-delay `Validate` proxy from its existing
 hotkey. Multiple hotkeys can authorize the same delegate. The original keys can
 remain on hardware; a separate SR25519 software key signs the reports.
+
+The Mainnet validator credits a report sent this way to the original hotkey,
+the same as a direct report. The proxy must be a zero-delay Validate proxy, and
+the call must be one `Proxy.proxy` wrapping one `Commitments.set_commitment`. A
+report sent through a batch, a multisig, a different proxy type or a delayed
+proxy is not credited. Forecast commits sent through the same proxy are credited
+to the original hotkey too.
 
 `Validate` also permits weight and serving operations. It is not reporting-only.
 Do not grant `Any`, substitute a transfer proxy, or authorize the miner coldkey.

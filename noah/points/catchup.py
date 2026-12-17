@@ -13,7 +13,8 @@ from ..core.publish_intent import PublicationStatusUnknown
 from . import amendment, ema_policy, onboarding
 from .mode import MODE, check_accounting_mode
 
-MODES = (MODE, amendment.MODE, ema_policy.MODE, onboarding.MODE, onboarding.V6_MODE, onboarding.V2_2_MODE)
+MODES = (MODE, amendment.MODE, ema_policy.MODE, onboarding.MODE, onboarding.V6_MODE, onboarding.V2_2_MODE,
+         onboarding.V2_3_MODE)
 SCHEMA = "noah-points-accounted-day/1"
 
 

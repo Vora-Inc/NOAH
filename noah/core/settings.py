@@ -504,10 +504,10 @@ class Settings:
                 and mapping.get("NOAH_PUBLISH_MODE", PUBLISH_MODE_DEFAULT) != "direct"):
             raise BadSetting("epoch republication requires direct publication mode")
         scoring_mode = _one_of_or_default(
-            mapping, "NOAH_SCORING_MODE", ("legacy", "points-402040-v2", "points-402040-v3", "points-402040-v4", "points-204040-v5", "points-204040-v6", "points-204040-v2-2"), "legacy"
+            mapping, "NOAH_SCORING_MODE", ("legacy", "points-402040-v2", "points-402040-v3", "points-402040-v4", "points-204040-v5", "points-204040-v6", "points-204040-v2-2", "points-204040-v2-3"), "legacy"
         )
         points_policy = mapping.get("NOAH_POINTS_POLICY", "").strip() or None
-        if (scoring_mode in ("points-402040-v2", "points-402040-v3", "points-402040-v4", "points-204040-v5", "points-204040-v6", "points-204040-v2-2")) != bool(points_policy):
+        if (scoring_mode in ("points-402040-v2", "points-402040-v3", "points-402040-v4", "points-204040-v5", "points-204040-v6", "points-204040-v2-2", "points-204040-v2-3")) != bool(points_policy):
             raise BadSetting("points scoring mode and NOAH_POINTS_POLICY must be selected together")
 
         report_gate_enabled = _flag(
@@ -562,6 +562,13 @@ class Settings:
                 or forecast_round_signer is not None):
             raise BadSetting("forecast round publication needs the forecast lane, weekly assignment signing, "
                              "and no external forecast signer or inbox")
+        # Policy /8 daily requirement: on-time forecast commits are read through the
+        # forecast lane, against round documents it accepted or published itself.
+        if scoring_mode == "points-204040-v2-3" and (
+                not forecast_lane_enabled or (forecast_round_signer is None and not forecast_publish_rounds)):
+            raise BadSetting("points-204040-v2-3 scoring needs NOAH_FORECAST_LANE_ENABLED=true and round "
+                             "documents: NOAH_FORECAST_ROUND_SIGNER with NOAH_FORECAST_ROUND_DOCUMENTS, "
+                             "or NOAH_FORECAST_PUBLISH_ROUNDS=true. Its daily requirement reads forecast commits.")
         late_base = weekly_assignments and report_gate_enabled
         late_joiner_publish = late_base and _flag(
             {"NOAH_LATE_JOINER_PUBLISH": mapping.get("NOAH_LATE_JOINER_PUBLISH", "false")},
@@ -578,8 +585,8 @@ class Settings:
                 f"It is {_shown(burn_text)}."
             )
         burn_allocation_bps = int(burn_text)
-        if burn_allocation_bps and scoring_mode not in ("points-204040-v5", "points-204040-v6", "points-204040-v2-2"):
-            raise BadSetting("nonzero burn allocation requires points-204040-v5, points-204040-v6, or points-204040-v2-2 scoring")
+        if burn_allocation_bps and scoring_mode not in ("points-204040-v5", "points-204040-v6", "points-204040-v2-2", "points-204040-v2-3"):
+            raise BadSetting("nonzero burn allocation requires points-204040-v5, points-204040-v6, points-204040-v2-2, or points-204040-v2-3 scoring")
         # OFF does not resolve, inspect or retain an unused policy path.
         report_gate_policy = None
         if report_gate_enabled:
@@ -695,8 +702,8 @@ def require_report_gate_runtime_ready(settings):
         return
     if settings.publish_mode != "direct":
         raise BadSetting("report enforcement requires direct publication")
-    if settings.scoring_mode not in ("legacy", "points-204040-v5", "points-204040-v6", "points-204040-v2-2"):
-        raise BadSetting("report enforcement supports only Legacy, V2.0, V6, or V2.2 scoring")
+    if settings.scoring_mode not in ("legacy", "points-204040-v5", "points-204040-v6", "points-204040-v2-2", "points-204040-v2-3"):
+        raise BadSetting("report enforcement supports only Legacy, V2.0, V6, V2.2 or V2.3 scoring")
     from .report_runtime import load_policy
     from .report_publication import check_worker_ready
     policy = load_policy(settings.report_gate_policy)

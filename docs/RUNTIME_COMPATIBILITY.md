@@ -26,19 +26,20 @@ that binary with the tagged source remains unverified. The signed approval
 records the reviewed compatibility decision; it does not establish a
 reproducible source-to-binary build. Runtime and publication checks remain active.
 
-Runtime 507 also requires this registry for reports and all other consumers.
-It binds transaction version 3, official source
-`536013fa7f00bff3aa254cc818d80d64da4772c9`, compressed WASM code hash
-`0xbe2a94cfee6188af05c86378158c7d417d053f403dd137fca2f73f01404dafcb`
-and explicit V15 metadata digest
-`6aca05a77611045215a2c1b5643f5a6099b3042767ae9b59f0f8663c3bb1abbb`.
-The official released WASM matched complete code bytes from two independent
-finalized Finney readers. See [the 507 qualification](RUNTIME_506.md#runtime-507).
-This is compatibility data for the existing application, not a V2.3 release.
+Runtime 506 and 507 also require the registry for reports and other runtime
+consumers. Their exact identities and qualification are retained in
+[the historical compatibility notes](RUNTIME_506.md).
+
+Runtime 508 requires the registry and binds transaction version 3, official
+source `2ef149c0960e9e5495af2833b35574cb4e69ee8a`, compressed WASM code hash
+`0xfff89d91c8b0ad16124429cdfff864269a27cf135a4b5bd572f0890cd73ae9e9`
+and explicit V15 metadata SHA-256
+`f16a79a0bd00574e68dc317d3f8f756748979d65657b41d4533e5491313242ca`.
+See [runtime 508 compatibility](RUNTIME_508.md) for scope and limitations.
 
 ## Install the reviewed Finney registry
 
-This release supplies signed approvals for Finney 497, 498, 499, 501, 502, 506 and **507 / transaction version 3**, covering `burn`, `ema`, `reports`, `token` and `weights`. Bundled report pins cover the report tool; validator weights and token/EMA/burn consumers must also configure this signed registry.
+This release supplies signed approvals for Finney 497, 498, 499, 501, 502, 506, 507 and **508 / transaction version 3**, covering `burn`, `ema`, `reports`, `token` and `weights`. Bundled report pins cover the report tool; validator weights and token/EMA/burn consumers must also configure this signed registry.
 
 The actual public Ed25519 verification value is distributed in [finney-public-key.txt](../runtime-approvals/finney-public-key.txt). It is independent of miner and validator wallets. The SHA-256 fingerprint of its decoded 32 bytes is `c6703e557d01f4276e406c24ae01457c2d4ce3531f9e8fe01ec9a45d84573f89`. Check that fingerprint against your trusted release channel before first use; a download URL alone does not establish trust.
 
@@ -54,7 +55,7 @@ python -B -m noah.chain.runtime_upgrade install \
   --file runtime-approvals/finney.approvals
 ```
 
-The verifier must report `installed` with seven entries for this release. The signed registry SHA-256 is `46a3403e83fe9df3c700a0543345dfffb5dafc492a5a3821474306b21ff4a3db`. The installer rejects a bad signature or any update that removes or changes an existing qualification.
+The verifier must report `installed` with eight entries for this release. The signed registry SHA-256 is `a0b2eec7d19e3b3a798a478ec686f4d9fe0daa6f89f561a1dfa09c547e3b3fd4`. The installer rejects a bad signature or any update that removes or changes an existing qualification.
 
 Use an absolute regular path with no symlink aliases. Keep both environment variables available to miner/report processes. Add those same two resolved values to the validator settings file if it starts with `--env`; shell exports do not override that file. Give Python and TypeScript verifiers the same path and key. The file and download URL remain untrusted until signature verification succeeds.
 

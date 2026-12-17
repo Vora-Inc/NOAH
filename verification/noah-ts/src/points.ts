@@ -8,6 +8,10 @@ import { canonicalJson } from './canonical.ts';
 const Q=1000000n;
 const min=(a:bigint,b:bigint)=>a<b?a:b;
 const max=(a:bigint,b:bigint)=>a>b?a:b;
+// Ordinary maturity curve, and the policy /8 missed-day cut: the most qualified
+// days whose maturity is at most 80% of the maturity before the day, else 0.
+const ordinaryMaturity=(q:bigint)=>10000n+990000n*min(max(q-1n,0n),89n)**2n/7921n;
+const cutQualified=(m:bigint)=>{const target=m*8n/10n;for(let q=90n;q>=0n;q--)if(ordinaryMaturity(q)<=target)return q;return 0n;};
 function receipts(rows:any,ema=false):any[]{
  const names=['receipt_id','coldkey','origin_hotkey','destination_hotkey','block','block_hash','day','event_ordinal','extrinsic_index','token_netuid','amount_rao','status','reason','credit_rao','reference_proof'].sort().join(',');
  const reasons=['reference-subnet-absent','reference-token-incarnation-differs','native-reference-price-zero','foreign-reference-price-zero'];
@@ -62,12 +66,17 @@ export function evaluatePoints(text:string){
  const hasDirect=Object.hasOwn(input,'pointsPredecessorMode'),direct=hasDirect&&input.pointsPredecessorMode==='points-204040-v5';
  if(hasDirect&&(!direct||obligationDay===null||switchDay!==obligationDay))throw new Error('invalid direct predecessor');
  if(obligationDay!==null&&(!ordinary||switchDay===null||!Number.isSafeInteger(obligationDay)||obligationDay<0||(!direct&&obligationDay<=switchDay)))throw new Error('invalid obligation switch day');
+ const maintenanceDay=Object.hasOwn(input,'pointsMaintenanceDepositDay')?input.pointsMaintenanceDepositDay:null;
+ if(maintenanceDay!==null&&(obligationDay===null||!Number.isSafeInteger(maintenanceDay)||maintenanceDay<0||maintenanceDay<=obligationDay))throw new Error('invalid maintenance deposit day');
+ // Policy /8 always names every live seat's current registration day.
+ if(Object.hasOwn(input,'pointsCurrentRegistrationDays')!==(maintenanceDay!==null))throw new Error('maintenance deposit requires current registration days');
+ if(Object.hasOwn(input,'pointsForecastCommits')!==(maintenanceDay!==null))throw new Error('maintenance deposit requires forecast commits');
  const rules={base:20,contribution:40,target:50,bonusAt:75,maturityStart:1,maturityDays:90,maturityCurve:2,consistency:40,consistencyDays:30,consistencyCurve:2,debtKeep:50,debtZero:2};
  if(ordinary&&canonicalJson(input.pointsRules)!==canonicalJson(rules))throw new Error('unsupported ordinary onboarding rules');
  const excluded=ordinary?input.pointsExcludedUids:[];
  if(!Array.isArray(excluded)||excluded.some((u:any)=>!Number.isSafeInteger(u)||u<0)||new Set(excluded).size!==excluded.length||excluded.some((u:number,i:number)=>i>0&&u<=excluded[i-1]))throw new Error('invalid owner exclusions');
  if(!ordinary&&Object.hasOwn(input,'pointsExcludedUids'))throw new Error('owner exclusions require ordinary onboarding');
- const clean={...input};delete clean.pointsRules;delete clean.pointsExcludedUids;delete clean.pointsNoahCreditSwitchDay;delete clean.pointsObligationSwitchDay;delete clean.pointsPredecessorMode;delete clean.pointsMigration;delete clean.pointsReceipts;delete clean.pointsHotkeys;delete clean.pointsOwners;
+ const clean={...input};delete clean.pointsRules;delete clean.pointsExcludedUids;delete clean.pointsNoahCreditSwitchDay;delete clean.pointsObligationSwitchDay;delete clean.pointsPredecessorMode;delete clean.pointsMaintenanceDepositDay;delete clean.pointsCurrentRegistrationDays;delete clean.pointsForecastCommits;delete clean.pointsMigration;delete clean.pointsReceipts;delete clean.pointsHotkeys;delete clean.pointsOwners;
  const ema=input.schema==='noah-points-fixture/3';
  const amended=ema||input.schema==='noah-points-fixture/2';
  if(!ema&&['pointsPricing','pointsPricingBoundary'].some(k=>Object.hasOwn(input,k)))throw new Error('old policy cannot carry EMA pricing');
@@ -93,6 +102,27 @@ export function evaluatePoints(text:string){
    balances.set(row.uid,BigInt(row.balanceRao));
   }
  }
+ const registered=new Map<number,bigint>();
+ if(maintenanceDay!==null){
+  // Exactly the live uids, each a nonnegative day no later than the scored day.
+  const days=input.pointsCurrentRegistrationDays,live=f.miners.filter(m=>m.uid!==null).map(m=>String(m.uid));
+  if(days===null||typeof days!=='object'||Array.isArray(days))throw new Error('invalid current registration days');
+  const keys=Object.keys(days);
+  if(keys.length!==live.length||!live.every(uid=>Object.hasOwn(days,uid))||Object.values(days).some((d:any)=>!Number.isSafeInteger(d)||d<0||BigInt(d)>f.evalDay))throw new Error('invalid current registration days');
+  for(const [uid,d] of Object.entries(days) as [string,number][])registered.set(Number(uid),BigInt(d));
+ }
+ // Policy /8: per live uid, one entry per day from the maintenance day through
+ // the scored day: 1 on-time commit, 0 none, null no round (null for every seat).
+ const forecast=new Map<number,(number|null)[]>();
+ if(maintenanceDay!==null){
+  const commits=input.pointsForecastCommits,live=f.miners.filter(m=>m.uid!==null).map(m=>String(m.uid));
+  const length=f.evalDay-BigInt(maintenanceDay)+1n;
+  if(commits===null||typeof commits!=='object'||Array.isArray(commits)||length<1n)throw new Error('invalid forecast commits');
+  const keys=Object.keys(commits),rows=Object.values(commits) as any[];
+  if(keys.length!==live.length||!live.every(uid=>Object.hasOwn(commits,uid))||rows.some(r=>!Array.isArray(r)||BigInt(r.length)!==length||r.some((d:any)=>d!==null&&d!==0&&d!==1)))throw new Error('invalid forecast commits');
+  if(new Set(rows.map(r=>r.map((d:any)=>d===null?'n':'v').join(''))).size>1)throw new Error('invalid forecast commits');
+  for(const [uid,r] of Object.entries(commits) as [string,(number|null)[]][])forecast.set(Number(uid),r);
+ }
  const scores=new Map<number,bigint>();
  const miners=f.miners.filter(m=>m.uid!==null).map(m=>{
   let earned=0n,contributed=0n,balance=0n,streak=0n,qualified=0n,missed=0n,points=0n,last=0n,bonus=0n,consistency=0n,maturity=0n;
@@ -100,34 +130,53 @@ export function evaluatePoints(text:string){
   let noahBefore=0n,adjusted=false;
   const switchAt=switchDay===null?null:BigInt(switchDay);
   const obligationAt=obligationDay===null?null:BigInt(obligationDay);
-  for(let day=m.firstActivityDay;day<=f.evalDay;day++){
-   if(day===cutoff+1n&&balances.has(m.uid!))balance=balances.get(m.uid!)!;
+  const maintenanceAt=maintenanceDay===null?null:BigInt(maintenanceDay);
+  // Policy /8: a current registration on or after the maintenance day starts
+  // history there from the initial state. Nothing earlier counts, including a
+  // migrated balance, and the previous day's earnings create no obligation.
+  const registeredAt=registered.get(m.uid!)??null;
+  const restart=maintenanceAt!==null&&registeredAt!==null&&registeredAt>=maintenanceAt?registeredAt:null;
+  const start=restart!==null&&restart>m.firstActivityDay?restart:m.firstActivityDay;
+  const commits=forecast.get(m.uid!)??null;
+  for(let day=start;day<=f.evalDay;day++){
+   if(restart===null&&day===cutoff+1n&&balances.has(m.uid!))balance=balances.get(m.uid!)!;
    const before=m.days.get(day-1n),today=m.days.get(day)!;
-   const pay=before?before.paidRao+before.payUnlockedRao:0n;
+   const pay=before&&day!==restart?before.paidRao+before.payUnlockedRao:0n;
    let credit=today.noahDepositRao+today.foreignDepositNoahEquivRao;
    if(switchAt!==null&&day>=switchAt){
     if(!adjusted){if(noahBefore>contributed)throw new Error('NOAH lifetime exceeds recorded deposits');contributed-=noahBefore;adjusted=true;}
     credit=today.foreignDepositNoahEquivRao;
    }else noahBefore+=today.noahDepositRao;
    const v2_2=obligationAt!==null&&day>=obligationAt,bps=v2_2?1000n:5000n;
-   const need=pay*bps/10000n,oldBalance=balance;
+   const need=pay*bps/10000n,oldBalance=balance,oldMaturity=maturity;
+   // Policy /8 daily requirement: every day from the maintenance day on, except the current registration day.
+   const required=commits!==null&&day>=maintenanceAt!&&day!==restart;
    earned+=pay;contributed+=credit;balance+=credit-need;
-   if(balance<0n){missed++;streak=0n;points=missed===1n?last/2n:0n;bonus=0n;consistency=0n;continue;}
+   if(balance<0n){missed++;streak=0n;points=missed===1n?last/2n:0n;bonus=0n;consistency=0n;if(required){qualified=cutQualified(oldMaturity);maturity=ordinaryMaturity(qualified);}continue;}
    missed=0n;
    if(need>0n||(qualified===0n&&oldBalance<0n&&earned>0n))qualified++;
-   if(oldBalance<0n)streak=need>0n&&credit>=need?1n:0n;else if(need>0n)streak=credit>=need?streak+1n:0n;
+   // Maintenance deposit (policy /8): at 10% lifetime contribution, including
+   // pre-switch SN82 NOAH, a 1 NOAH-equivalent deposit keeps the streak.
+   const maintained=maintenanceAt!==null&&day>=maintenanceAt&&earned>0n&&10n*(contributed+noahBefore)>=earned&&credit>=1000000000n;
+   if(oldBalance<0n)streak=need>0n&&credit>=need?1n:0n;else if(need>0n)streak=credit>=need||maintained?streak+1n:0n;
+   if(required){
+    // A real deposit that day: 1 NOAH-equivalent when nothing is due, the full
+    // obligation on a catch-up day, otherwise the V2.3 streak test. Prepaid never counts.
+    const depositMet=need===0n?credit>=1000000000n:oldBalance<0n?credit>=need:credit>=need||maintained;
+    if(commits![Number(day-maintenanceAt!)]===0||!depositMet)qualified=cutQualified(oldMaturity);
+   }
    bonus=earned>0n?min(20n*Q,max(0n,80n*Q*contributed/earned-40n*Q)):0n;
    consistency=40n*Q*min(streak,30n)**2n/900n;
    maturity=qualified===0n?0n:100000n+900000n*min(qualified-1n,29n)/29n;
-   if(ordinary){const slope=v2_2?800n:160n,floor=80n;bonus=earned>0n?min(40n*Q,max(0n,slope*Q*contributed/earned-floor*Q)):0n;maturity=10000n+990000n*min(max(qualified-1n,0n),89n)**2n/7921n;}
+   if(ordinary){const slope=v2_2?800n:160n,floor=80n;bonus=earned>0n?min(40n*Q,max(0n,slope*Q*contributed/earned-floor*Q)):0n;maturity=ordinaryMaturity(qualified);}
    points=((ordinary?20n:40n)*Q+bonus+consistency)*maturity/Q;last=points;
   }
-  if(f.evalDay===cutoff&&balances.has(m.uid!))balance=balances.get(m.uid!)!;
+  if(restart===null&&f.evalDay===cutoff&&balances.has(m.uid!))balance=balances.get(m.uid!)!;
   if(excluded.includes(m.uid)){points=0n;last=0n;}
   scores.set(m.uid!,points);
   return {uid:m.uid!,coldkey:m.coldkey,scoreFp:points*1000n,baseFp:points*1000n,payWeightFp:points*1000n,pciFp:earned>0n?contributed*1000000000n/earned:0n,doorOpen:true,state:{earned,contributed,balance,streak,qualified,missed,points,last_compliant:last,contribution:bonus,consistency,baseline:(ordinary?20n:40n)*Q,maturity}};
  }).sort((a,b)=>a.uid-b.uid);
- return {schema:ema?'noah-points-output/3':amended?'noah-points-output/2':'noah-points-output/1',...(amended?{receiptDispositions:dispositions}:{}),...(ema?{pricingReferences:input.pointsPricing,pricingBoundary:input.pointsPricingBoundary}:{}),policy:obligationDay!==null&&f.evalDay>=BigInt(obligationDay)?'noah-points-204040-90d-no-pool/7':switchDay!==null&&f.evalDay>=BigInt(switchDay)?'noah-points-204040-90d-no-pool/6':ordinary?'noah-points-204040-90d-no-pool/5':ema?'noah-points-402040-30d/4':amended?'noah-points-402040-30d/3':'noah-points-402040-30d/2',fixture:f.name,evalDay:Number(f.evalDay),miners,weightsU16:Object.fromEntries(quantizeWeights(scores).weights)};
+ return {schema:ema?'noah-points-output/3':amended?'noah-points-output/2':'noah-points-output/1',...(amended?{receiptDispositions:dispositions}:{}),...(ema?{pricingReferences:input.pointsPricing,pricingBoundary:input.pointsPricingBoundary}:{}),policy:maintenanceDay!==null&&f.evalDay>=BigInt(maintenanceDay)?'noah-points-204040-90d-no-pool/8':obligationDay!==null&&f.evalDay>=BigInt(obligationDay)?'noah-points-204040-90d-no-pool/7':switchDay!==null&&f.evalDay>=BigInt(switchDay)?'noah-points-204040-90d-no-pool/6':ordinary?'noah-points-204040-90d-no-pool/5':ema?'noah-points-402040-30d/4':amended?'noah-points-402040-30d/3':'noah-points-402040-30d/2',fixture:f.name,evalDay:Number(f.evalDay),miners,weightsU16:Object.fromEntries(quantizeWeights(scores).weights)};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{process.stdout.write(canonicalJson(evaluatePoints(readFileSync(process.argv[2],'utf8'))));}

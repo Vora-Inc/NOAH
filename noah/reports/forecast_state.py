@@ -8,6 +8,9 @@ Everything the forecast lane keeps lives under ``<record dir>/forecast-state/``:
 ``rounds/<YYYY-MM-DD>.json``
     One resolved or void round record per round date
     (``noah.forecast.resolved-round/1``). Written once.
+``daily-commits/<YYYY-MM-DD>.json``
+    Policy /8: one daily forecast commit record per round date
+    (``noah.forecast.daily-commits/1``, see ``forecast_daily``). Written once.
 ``work/``
     Rebuildable scratch: the resumable read cache and the last cycle status.
     Never evidence. A backup leaves it out and a restore recreates it empty.
@@ -34,9 +37,11 @@ from .forecast_round_doc import ForecastRoundRefused, publication_shape
 
 DOCUMENTS = f"{STATE_DIRECTORY}/documents"
 ROUNDS = f"{STATE_DIRECTORY}/rounds"
+DAILY = f"{STATE_DIRECTORY}/daily-commits"
 WORK = f"{STATE_DIRECTORY}/work"
-DURABLE_DIRECTORIES = (STATE_DIRECTORY, DOCUMENTS, ROUNDS)
-MEMBER = re.compile(rf"{STATE_DIRECTORY}/(documents|rounds)/([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}})\.json\Z")
+DURABLE_DIRECTORIES = (STATE_DIRECTORY, DOCUMENTS, ROUNDS, DAILY)
+MEMBER = re.compile(
+    rf"{STATE_DIRECTORY}/(documents|rounds|daily-commits)/([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}})\.json\Z")
 MAX_DOCUMENT_BYTES = 64 * 1024
 
 
@@ -63,12 +68,20 @@ def validate_member(name: str, data: bytes) -> dict:
     match = MEMBER.fullmatch(name) if type(name) is str else None
     _refuse(match is not None, "unknown forecast-state member")
     kind, round_date = match.groups()
-    limit = MAX_RECORD_BYTES if kind == "rounds" else MAX_DOCUMENT_BYTES
+    from .forecast_daily import MAX_DAILY_BYTES, encoded as daily_encoded, validate_daily
+
+    limit = (MAX_RECORD_BYTES if kind == "rounds" else MAX_DAILY_BYTES if kind == "daily-commits"
+             else MAX_DOCUMENT_BYTES)
     _refuse(type(data) is bytes and 0 < len(data) <= limit, "forecast-state member size")
     try:
         value = json.loads(data)
     except (ValueError, RecursionError):
         raise ForecastStateRefused("forecast state: member is not JSON") from None
+    if kind == "daily-commits":
+        validate_daily(value)
+        _refuse(daily_encoded(value) == data, "daily commit record is not canonical")
+        _refuse(value["round_date"] == round_date, "member is filed under another date")
+        return value
     if kind == "rounds":
         validate_record(value)
         _refuse(encoded_record(value) == data, "round record is not canonical")

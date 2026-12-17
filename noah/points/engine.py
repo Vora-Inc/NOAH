@@ -41,6 +41,9 @@ def legacy_shape(raw):
     data.pop(onboarding.SWITCH_FIELD, None)
     data.pop(onboarding.OBLIGATION_FIELD, None)
     data.pop(onboarding.PREDECESSOR_FIELD, None)
+    data.pop(onboarding.MAINTENANCE_FIELD, None)
+    data.pop(onboarding.REGISTRATION_FIELD, None)
+    data.pop(onboarding.FORECAST_FIELD, None)
     data.pop("pointsMigration", None)
     data.pop("pointsReceipts", None)
     data.pop("pointsHotkeys", None)
@@ -75,6 +78,20 @@ def evaluate(raw):
         onboarding.validate_obligation_switch(switch_day, obligation_day, predecessor_mode)
     elif onboarding.PREDECESSOR_FIELD in raw:
         raise ValueError("direct predecessor requires an obligation switch")
+    maintenance_day = (
+        onboarding.validate_switch_day(raw[onboarding.MAINTENANCE_FIELD])
+        if onboarding.MAINTENANCE_FIELD in raw
+        else None
+    )
+    if maintenance_day is not None:
+        if obligation_day is None:
+            raise ValueError("maintenance deposit requires the obligation switch")
+        onboarding.validate_maintenance_switch(obligation_day, maintenance_day)
+    # Policy /8 always names every live seat's current registration day.
+    if (onboarding.REGISTRATION_FIELD in raw) != (maintenance_day is not None):
+        raise ValueError("maintenance deposit requires current registration days")
+    if (onboarding.FORECAST_FIELD in raw) != (maintenance_day is not None):
+        raise ValueError("maintenance deposit requires forecast commits")
     excluded = onboarding.excluded(raw) if rules else set()
     if not rules and "pointsExcludedUids" in raw:
         raise ValueError("owner exclusions require ordinary onboarding")
@@ -103,6 +120,25 @@ def evaluate(raw):
     if fixture.eval_day > 2**53 - 1:
         raise ValueError("unsafe day")
     cutoff, balances = migration_balances(raw, fixture)
+    registered = (
+        onboarding.validate_registration_days(
+            raw[onboarding.REGISTRATION_FIELD],
+            [m.uid for m in fixture.miners if m.uid is not None],
+            fixture.eval_day,
+        )
+        if maintenance_day is not None
+        else {}
+    )
+    forecast = (
+        onboarding.validate_forecast_commits(
+            raw[onboarding.FORECAST_FIELD],
+            [m.uid for m in fixture.miners if m.uid is not None],
+            maintenance_day,
+            fixture.eval_day,
+        )
+        if maintenance_day is not None
+        else {}
+    )
     miners = []
     scores = {}
     for miner in fixture.miners:
@@ -117,6 +153,11 @@ def evaluate(raw):
             noah_credit_switch_day=switch_day,
             obligation_switch_day=obligation_day,
             predecessor_mode=predecessor_mode,
+            maintenance_day=maintenance_day,
+            registration_start=onboarding.registration_start(
+                maintenance_day, registered.get(miner.uid)
+            ),
+            forecast_commits=forecast.get(miner.uid),
         )
         if miner.uid in excluded:
             state = replace(state, points=0, last_compliant=0)
@@ -148,7 +189,9 @@ def evaluate(raw):
             if ema
             else {}
         ),
-        policy=onboarding.V2_2_POLICY
+        policy=onboarding.V2_3_POLICY
+        if maintenance_day is not None and fixture.eval_day >= maintenance_day
+        else onboarding.V2_2_POLICY
         if obligation_day is not None and fixture.eval_day >= obligation_day
         else onboarding.V6_POLICY
         if switch_day is not None and fixture.eval_day >= switch_day
@@ -176,6 +219,9 @@ def replay_state(
     noah_credit_switch_day=None,
     obligation_switch_day=None,
     predecessor_mode=None,
+    maintenance_day=None,
+    registration_start=None,
+    forecast_commits=None,
 ):
     """Pure per-lineage replay, including identities without an active UID.
 
@@ -183,6 +229,17 @@ def replay_state(
     on, SN82 NOAH adds nothing and is not a penalty. Prepaid balance stays.
     Past NOAH is removed once from the lifetime deposit total used for the
     contribution bonus. Replaying from the start applies that removal once.
+    From ``maintenance_day`` on, that pre-switch NOAH is passed to the ledger
+    only for the maintenance deposit streak test; it is never re-added.
+
+    ``registration_start`` (policy /8) is a current registration day on or
+    after ``maintenance_day``. History then starts there from the initial
+    state: no earlier pay, earnings, deposits, migrated balance or pre-switch
+    NOAH count, and the previous day's earnings create no obligation on it.
+
+    ``forecast_commits`` (policy /8) lists each day from ``maintenance_day``:
+    1, 0 or None (no round). With it, every day from the maintenance day on,
+    except the current registration day itself, is a daily requirement day.
     """
     if noah_credit_switch_day is not None:
         onboarding.validate_switch_day(noah_credit_switch_day)
@@ -195,14 +252,31 @@ def replay_state(
         onboarding.validate_obligation_switch(noah_credit_switch_day, obligation_switch_day, predecessor_mode)
     elif predecessor_mode is not None:
         raise ValueError("direct predecessor requires an obligation switch")
+    if maintenance_day is not None:
+        if obligation_switch_day is None:
+            raise ValueError("maintenance deposit requires the obligation switch")
+        onboarding.validate_maintenance_switch(obligation_switch_day, maintenance_day)
+    if registration_start is not None:
+        onboarding.validate_switch_day(registration_start)
+        if maintenance_day is None or registration_start < maintenance_day:
+            raise ValueError("registration start requires a day on or after the maintenance day")
+        # Nothing before the current registration counts, including a migrated balance.
+        balance = None
+    if forecast_commits is not None and maintenance_day is None:
+        raise ValueError("forecast commits require the maintenance day")
     state = onboarding.initial_state() if rules else State()
     noah_before = 0
     adjusted = False
-    for day in range(miner.first_activity_day, eval_day + 1):
+    start = (
+        miner.first_activity_day
+        if registration_start is None
+        else max(miner.first_activity_day, registration_start)
+    )
+    for day in range(start, eval_day + 1):
         if day == cutoff + 1 and balance is not None:
             state = replace(state, balance=balance)
         prior, today = miner.days.get(day - 1), miner.days[day]
-        earned = prior.paid_rao + prior.pay_unlocked_rao if prior else 0
+        earned = prior.paid_rao + prior.pay_unlocked_rao if prior and day != registration_start else 0
         deposit = today.noah_deposit_rao + today.foreign_deposit_noah_equiv_rao
         if noah_credit_switch_day is not None and day >= noah_credit_switch_day:
             if not adjusted:
@@ -221,6 +295,18 @@ def replay_state(
             obligation_bps=1000
             if obligation_switch_day is not None and day >= obligation_switch_day
             else 5000,
+            **(
+                {"maintenance_old_noah": noah_before}
+                if maintenance_day is not None and day >= maintenance_day
+                else {}
+            ),
+            **(
+                {"daily_requirement": forecast_commits[day - maintenance_day] != 0}
+                if forecast_commits is not None
+                and day >= maintenance_day
+                and day != registration_start
+                else {}
+            ),
         )
     if eval_day == cutoff and balance is not None:
         state = replace(state, balance=balance)

@@ -159,3 +159,65 @@ def test_retained_manifest_capacity_does_not_raise_request_or_unknown_schema_lim
         strict_manifest_json(b'{"schema":"noah.report-adjudication-request/1"}')
     with pytest.raises(ReportError, match='duplicate JSON key'):
         strict_manifest_json(b'{"schema":"noah.report-reader-package/1","a":1,"a":2}')
+
+
+def _request_with_assignment_history(change='registration'):
+    value = request()
+    first = value['policy']['required_rounds'][0]
+    contracts = [dict(first, reported_netuid=first['reported_netuid'] + i) for i in range(6)]
+    value['policy']['required_rounds'] = contracts
+    value['policy_sha256'] = digest(value['policy'])
+    seat = value['scored_seats'][0]
+    current = {k: seat[k] for k in ('uid', 'hotkey', 'coldkey', 'registration_block')}
+    current['targets'] = [c['reported_netuid'] for c in contracts[3:]]
+    historical = copy.deepcopy(current)
+    historical['targets'] = [c['reported_netuid'] for c in contracts[:3]]
+    if change == 'registration':
+        historical['uid'] -= 1
+        historical['registration_block'] -= 1
+    else:
+        historical['coldkey'] = seat['hotkey']
+    value['assignments'] = [historical, current]
+    return value
+
+
+@pytest.mark.parametrize('change', ['registration', 'owner'])
+def test_assignment_history_uses_full_incarnation_for_report_bonus(change):
+    from noah.reports.adjudication import resolve_seats
+    from noah.reports.assignments import earns_reporting_bonus
+
+    value = _request_with_assignment_history(change)
+    validate_request(value)
+    seat = value['scored_seats'][0]
+    verdict = {k: seat[k] for k in ('hotkey', 'coldkey', 'registration_block')}
+    verdict.update(effect='preserve', outcome='verified', status='verified', reason='exact_match')
+    artifacts = [{'contract': c, 'verdicts': {'rows': [verdict]}}
+                 for c in value['policy']['required_rounds']]
+    decision, = resolve_seats(value, artifacts)
+    assert [r['reason'] for r in decision['rounds'][:3]] == ['not_assigned'] * 3
+    assert [r['outcome'] for r in decision['rounds'][3:]] == ['verified'] * 3
+    assert earns_reporting_bonus(decision, value)
+
+
+@pytest.mark.parametrize('change', ['none', 'uid', 'targets'])
+def test_assignment_history_rejects_duplicate_full_incarnation(change):
+    value = _request_with_assignment_history()
+    duplicate = copy.deepcopy(value['assignments'][1])
+    if change == 'uid':
+        duplicate['uid'] += 1
+    elif change == 'targets':
+        duplicate['targets'] = value['assignments'][0]['targets']
+    value['assignments'] = [value['assignments'][1], duplicate]
+    with pytest.raises(ReportError, match='duplicate assignment'):
+        validate_request(value)
+
+
+def test_assignment_history_does_not_allow_duplicate_active_hotkeys():
+    value = _request_with_assignment_history()
+    value['assignments'] = value['assignments'][1:]
+    duplicate = copy.deepcopy(value['scored_seats'][0])
+    duplicate['uid'] += 1
+    duplicate['registration_block'] += 1
+    value['scored_seats'].append(duplicate)
+    with pytest.raises(ReportError, match='duplicate seat hotkey'):
+        validate_request(value)

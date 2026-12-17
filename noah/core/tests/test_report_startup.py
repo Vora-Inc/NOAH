@@ -29,7 +29,7 @@ def selected(tmp_path):
                            publish_mode='direct', scoring_mode='legacy', netuid=82)
 
 
-@pytest.mark.parametrize('mode', ['legacy', 'points-204040-v5'])
+@pytest.mark.parametrize('mode', ['legacy', 'points-204040-v5', 'points-204040-v2-2', 'points-204040-v2-3'])
 def test_supported_direct_modes_load_policy_and_validate_worker(selected, mode):
     selected.scoring_mode = mode
     with mock.patch('noah.core.report_publication.check_worker_ready') as worker:
@@ -41,7 +41,7 @@ def test_supported_direct_modes_load_policy_and_validate_worker(selected, mode):
 def test_unqualified_historical_modes_refuse_before_worker_or_policy(selected, mode):
     selected.scoring_mode = mode
     with mock.patch.object(Path, 'open', side_effect=AssertionError('policy inspected')):
-        with pytest.raises(BadSetting, match=r'only Legacy, V2\.0, V6, or V2\.2 scoring'):
+        with pytest.raises(BadSetting, match=r'only Legacy, V2\.0, V6, V2\.2 or V2\.3 scoring'):
             require_report_gate_runtime_ready(selected)
 
 

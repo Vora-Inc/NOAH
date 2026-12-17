@@ -1,4 +1,6 @@
 > Mainnet uses V2.2 (`points-204040-v2-2`, policy/7) from December 8, 2026 at 00:00 UTC (scoring day 1359). The current deposit obligation is 10% of the previous UTC day's eligible earnings, and the contribution bonus is 0 at a 10% lifetime ratio and 40 at 15%. Scoring days before 1359 keep the V2.1 (`points-204040-v6`, policy/6) 50% obligation and the bonus of 0 at 50% and 40 at 75%, from November 24, 2026 at 00:00 UTC (scoring day 1345). V2 (`points-204040-v5`, policy/5) remains the policy for its earlier results.
+>
+> V2.3 (`points-204040-v2-3`, policy/8) is held: it has no effective day yet and is not active on Mainnet. V2.2 remains the live mode. V2.3 adds the [Maintenance Deposit](ORDINARY_SCORING.md#maintenance-deposit), starts a newly registered seat's history on its registration day, and adds a [daily requirement](ORDINARY_SCORING.md#daily-requirement): a forecast commit and a Maintenance Deposit every day. Forecast scoring itself is already on under V2.2 and does not wait for V2.3; see [Forecast scoring](FORECAST_SCORING.md).
 
 > [Older contribution rules](LEGACY_CONTRIBUTIONS.md) remain available for historical replay.
 
@@ -113,6 +115,7 @@ assume no other earnings or deposits in the interval.
 That is the coverage calculation. Your score also depends on maturity, cumulative contribution and
 streak history. Clearing a debt does not turn every previous missed day into
 an on-time contribution. The [scoring guide](SCORING.md) separates those parts.
+See [Maintenance Deposit](ORDINARY_SCORING.md#maintenance-deposit) and the held [daily requirement](ORDINARY_SCORING.md#daily-requirement). If V2.3 is switched on, a deposit made before your hotkey's current registration day earns nothing for that registration. Register first, then deposit.
 
 ## Other subnet tokens and root TAO
 

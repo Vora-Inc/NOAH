@@ -99,8 +99,11 @@ def _validate_assignments(request):
         hex32(row['hotkey'], 'assignment hotkey')
         hex32(row['coldkey'], 'assignment coldkey')
         natural(row['registration_block'], 'assignment registration', 2**32 - 1)
-        require(row['hotkey'] not in seen, 'duplicate assignment hotkey')
-        seen.add(row['hotkey'])
+        # Signed weekly history can retain multiple registrations or owners of
+        # one hotkey. Match the same incarnation used by assignment and bonus lookup.
+        identity = (row['hotkey'], row['coldkey'], row['registration_block'])
+        require(identity not in seen, 'duplicate assignment incarnation')
+        seen.add(identity)
         chosen = row['targets']
         require(type(chosen) is list and 1 <= len(chosen) <= 3 and len(set(chosen)) == len(chosen),
                 'assignment targets')
