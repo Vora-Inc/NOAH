@@ -2,7 +2,7 @@
 
 Mainnet activated V2 scoring, the optional daily reporting bonus, weekly
 assignments and temporary miner burn on November 20, 2026. These report and burn
-settings continued under V2.1, effective November 24, 2026 at 00:00 UTC. V2.2 is the live Mainnet scoring mode from scoring day 1359 (December 8, 2026 UTC), and its deposit obligation is 10%. Shipping
+settings continued under V2.1, effective November 24, 2026 at 00:00 UTC. V2.2 applied from December 8 through December 16, 2026 UTC. V2.3 applies from December 17, 2026 UTC and retains the 10% deposit obligation. Shipping
 defaults remain Legacy scoring, reports OFF and burn OFF. Mainnet report
 submission requires an explicit per-command opt-in.
 
@@ -446,9 +446,9 @@ commitment or a reveal.
 
 For the scoring rules, see [Forecast scoring](FORECAST_SCORING.md).
 
-### Daily forecast commit under held V2.3
+### Daily forecast commit under V2.3
 
-V2.3 is held and not active. If it is switched on, each seat needs an on-time
+From December 17, 2026 UTC on Mainnet, each seat needs an on-time
 forecast commit for each UTC day's round, from the day after its registration
 day (or from the effective day, for a seat registered before it). On time means
 a `noah-fct-c1` commit for that round from the seat's hotkey, included inside
@@ -625,7 +625,7 @@ selected `NOAH_SCORING_MODE=points-204040-v5` and now uses
 and sets `NOAH_BURN_ALLOCATION_BPS=9800`. These settings are for a separately
 qualified and approved activation; they are not shipping defaults or an
 instruction to enable an installed validator.
-V2.3 (`points-204040-v2-3`, held) needs `NOAH_FORECAST_LANE_ENABLED=true` and a
+V2.3 (`points-204040-v2-3`) needs `NOAH_FORECAST_LANE_ENABLED=true` and a
 source of round documents: `NOAH_FORECAST_ROUND_SIGNER` with
 `NOAH_FORECAST_ROUND_DOCUMENTS`, or `NOAH_FORECAST_PUBLISH_ROUNDS=true`. Otherwise
 the settings are refused.

@@ -1,13 +1,13 @@
 # Ordinary scoring: 20 / 40 / 40
 
-> Mainnet uses V2.2 (`points-204040-v2-2`, policy/7) from December 8, 2026 at 00:00 UTC (scoring day 1359). The current deposit obligation is 10% of the previous UTC day's eligible earnings, and the contribution bonus is 0 at a 10% lifetime ratio and 40 at 15%. Scoring days before 1359 keep the V2.1 (`points-204040-v6`, policy/6) 50% obligation and the bonus of 0 at 50% and 40 at 75%, from November 24, 2026 at 00:00 UTC (scoring day 1345). V2 (`points-204040-v5`, policy/5) remains the policy for its earlier results.
+> Mainnet used V2.2 (`points-204040-v2-2`, policy/7) for December 8 through December 16, 2026 UTC. V2.3 applies from December 17, 2026 at 00:00 UTC. The current deposit obligation is 10% of the previous UTC day's eligible earnings, and the contribution bonus is 0 at a 10% lifetime ratio and 40 at 15%. Scoring days before 1359 keep the V2.1 (`points-204040-v6`, policy/6) 50% obligation and the bonus of 0 at 50% and 40 at 75%, from November 24, 2026 at 00:00 UTC (scoring day 1345). V2 (`points-204040-v5`, policy/5) remains the policy for its earlier results.
 >
-> V2.3 (`points-204040-v2-3`, policy/8) is held: it has no effective day yet and is not active on Mainnet. V2.2 remains the live mode. V2.3 adds the [Maintenance Deposit](#maintenance-deposit), starts a newly registered seat's history on its registration day, and adds a [daily requirement](#daily-requirement): a forecast commit and a Maintenance Deposit every day. Forecast scoring itself is already on under V2.2 and does not wait for V2.3; see [Forecast scoring](FORECAST_SCORING.md).
+> V2.3 (`points-204040-v2-3`, policy/8) applies on Mainnet from December 17, 2026 at 00:00 UTC. December 16 stays on V2.2; older days keep their recorded policies. V2.3 adds the [Maintenance Deposit](#maintenance-deposit), starts a newly registered seat's history on its registration day, and adds a [daily requirement](#daily-requirement): a forecast commit and a Maintenance Deposit every day. Forecast scoring itself is already on under V2.2 and does not wait for V2.3; see [Forecast scoring](FORECAST_SCORING.md).
 
 V2 introduced ordinary 20 / 40 / 40 scoring on Mainnet on November 20, 2026.
 V2.1 keeps that scoring structure and, from November 24, 2026 (scoring day 1345), changes which deposits earn credit.
 V2.2 keeps that structure and, from December 8, 2026 (scoring day 1359), changes the obligation to 10% and the contribution curve.
-V2.3 (`points-204040-v2-3`, policy/8) adds the [Maintenance Deposit](#maintenance-deposit), starts a newly registered seat's history at its [registration day](#re-registration), and adds a [daily requirement](#daily-requirement): a forecast commit and a deposit every day. It is held: it has no effective day yet and is not active.
+V2.3 (`points-204040-v2-3`, policy/8) adds the [Maintenance Deposit](#maintenance-deposit), starts a newly registered seat's history at its [registration day](#re-registration), and adds a [daily requirement](#daily-requirement): a forecast commit and a deposit every day. It applies on Mainnet from December 17, 2026 at 00:00 UTC.
 Check the policy in the retained calculation when verifying published weights.
 
 ## Joining
@@ -94,8 +94,8 @@ a miner on empty days.
 For a seat registered on or after the V2.3 effective day, only deposits made from its registration day count here. See [Re-registration](#re-registration).
 
 V2.3 (`points-204040-v2-3`, policy/8, rule `maintenance-deposit-10-registration-start-daily-forecast-deposit/1`) adds this
-rule from its effective scoring day. The effective day is not set yet, so the
-rule is not active; scoring days before it keep the V2.2 streak rule. The
+rule from December 17, 2026 at 00:00 UTC on Mainnet; earlier scoring days
+keep the V2.2 streak rule. The
 minimum is 1 NOAH-equivalent (1,000,000,000 rao), pinned in the policy. The
 10% line uses the same end-of-day totals as the contribution bonus. A catch-up
 day still needs the full obligation, and a day that ends in debt still resets
@@ -104,8 +104,8 @@ the streak.
 ### Re-registration
 
 V2.3 (policy/8, rule `maintenance-deposit-10-registration-start-daily-forecast-deposit/1`) also starts
-a seat's scoring history on its current registration day. This is held with the
-rest of V2.3 and is not active.
+a seat's scoring history on its current registration day. This applies on Mainnet from
+December 17, 2026 at 00:00 UTC.
 
 - The registration day is the UTC day (00:00 to 24:00 UTC) of the block in
   which the seat's hotkey last registered on SN82, as the chain records it
@@ -134,8 +134,8 @@ current registration day earns nothing for that registration.
 ### Daily requirement
 
 V2.3 (policy/8, rule `maintenance-deposit-10-registration-start-daily-forecast-deposit/1`)
-also asks every seat to do two things on every UTC day. This is held with the
-rest of V2.3 and is not active.
+also asks every seat to do two things on every UTC day. This applies on Mainnet from
+December 17, 2026 at 00:00 UTC.
 
 From the V2.3 effective day on, on every UTC day after the seat's current
 registration day, the seat must do both:
@@ -198,7 +198,7 @@ Anything included in a block after 00:00 UTC counts for the next UTC day.
 
 ## Debt, prepayment and catch-up examples
 
-On a current V2.2 day (scoring day 1359 onward):
+On a V2.2 day (December 8 through December 16, 2026 UTC):
 
 - Earn 100, deposit 10: the obligation is covered. Normal scoring applies;
   the payment can count toward the daily streak.

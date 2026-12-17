@@ -1,8 +1,8 @@
 # Noah & the Ark — Bittensor Subnet 82
 
-> Mainnet uses V2.2 (`points-204040-v2-2`, policy/7) from December 8, 2026 at 00:00 UTC (scoring day 1359). The current deposit obligation is 10% of the previous UTC day's eligible earnings, and the contribution bonus is 0 at a 10% lifetime ratio and 40 at 15%. Scoring days before 1359 keep the V2.1 (`points-204040-v6`, policy/6) 50% obligation and the bonus of 0 at 50% and 40 at 75%, from November 24, 2026 at 00:00 UTC (scoring day 1345). V2 (`points-204040-v5`, policy/5) remains the policy for its earlier results.
+> Mainnet used V2.2 (`points-204040-v2-2`, policy/7) for December 8 through December 16, 2026 UTC. V2.3 applies from December 17, 2026 at 00:00 UTC. The current deposit obligation is 10% of the previous UTC day's eligible earnings, and the contribution bonus is 0 at a 10% lifetime ratio and 40 at 15%. Scoring days before 1359 keep the V2.1 (`points-204040-v6`, policy/6) 50% obligation and the bonus of 0 at 50% and 40 at 75%, from November 24, 2026 at 00:00 UTC (scoring day 1345). V2 (`points-204040-v5`, policy/5) remains the policy for its earlier results.
 >
-> V2.3 (`points-204040-v2-3`, policy/8) is held: it has no effective day yet and is not active on Mainnet. V2.2 remains the live mode. V2.3 adds the [Maintenance Deposit](docs/ORDINARY_SCORING.md#maintenance-deposit), starts a newly registered seat's history on its registration day, and adds a [daily requirement](docs/ORDINARY_SCORING.md#daily-requirement): a forecast commit and a Maintenance Deposit every day. Forecast scoring itself is already on under V2.2 and does not wait for V2.3; see [Forecast scoring](docs/FORECAST_SCORING.md).
+> V2.3 (`points-204040-v2-3`, policy/8) applies on Mainnet from December 17, 2026 at 00:00 UTC. December 16 stays on V2.2; older days keep their recorded policies. V2.3 adds the [Maintenance Deposit](docs/ORDINARY_SCORING.md#maintenance-deposit), starts a newly registered seat's history on its registration day, and adds a [daily requirement](docs/ORDINARY_SCORING.md#daily-requirement): a forecast commit and a Maintenance Deposit every day. Forecast scoring itself is already on under V2.2 and does not wait for V2.3; see [Forecast scoring](docs/FORECAST_SCORING.md).
 
 Noah scores registered miners on eligible NOAH earnings and qualifying
 contributions to the Ark. The Noah Validator reads finalized chain records,
@@ -49,13 +49,12 @@ The obligation is due the UTC day after the earnings, and that later day chooses
 From November 24, 2026 at 00:00 UTC, SN82 NOAH deposited into the Ark earns
 zero miner credit. Qualifying foreign subnet alpha and root TAO can satisfy
 the obligation. Existing prepaid balances carry forward. There is no miner daemon or axon to run.
-V2.3 is held. See [ordinary scoring](docs/ORDINARY_SCORING.md#daily-requirement) for its registration-day start and daily forecast commit and Maintenance Deposit.
+V2.3 applies on Mainnet from December 17, 2026 at 00:00 UTC. See [ordinary scoring](docs/ORDINARY_SCORING.md#daily-requirement) for its registration-day start and daily forecast commit and Maintenance Deposit.
 
 Mainnet enabled V2, the optional [daily reporting bonus](docs/REPORTS.md),
 weekly assignments and temporary miner burn on November 20, 2026. V2.1
-kept reporting and burn in effect from November 24, 2026. V2.2 is the live
-Mainnet scoring mode from scoring day 1359 and changes the deposit obligation
-to 10%. In bonus mode,
+kept reporting and burn in effect from November 24, 2026. V2.2 applied from December 8 through December 16, 2026 UTC and changed the deposit
+obligation to 10%. V2.3 applies from December 17, 2026 UTC and retains that rate. In bonus mode,
 accurate, timely backing reports can add up to 20 points, adjusted for V2 maturity
 and debt. Forecast points pay nothing before scoring day 1370 (December 19, 2026 UTC).
 From that day the report bonus is 10 x maturity and forecast points add up to 100.
@@ -89,7 +88,7 @@ code version. It does not verify those inputs against the chain or prove that
 weights were published. See [score verification](docs/VERIFYING_SCORES.md).
 
 The [ordinary scoring guide](docs/ORDINARY_SCORING.md) identifies the V2, V2.1 and V2.2 policies
-and the held V2.3 policy.
+and the V2.3 policy effective December 17, 2026 at 00:00 UTC.
 Historical modes remain available for replay; verify the mode in live calculation evidence.
 Public role addresses are in the [address reference](docs/reference/WALLET_ADDRESSES.md).
 Check current chain state and announcements before using either for a live

@@ -20,7 +20,7 @@
   "files": {
     ".env.validator.mainnet.example": {
       "mode": "100644",
-      "sha256": "1922e28a1846e164dde138db0a87359afe86cd509d457662dcd18e5e3ef07a5a"
+      "sha256": "29f48678ca0ebd28b37b97eb3113e0d3380f66f47b4426bd54ef02c7c535039a"
     },
     ".github/security/check_application_vex.py": {
       "mode": "100644",
@@ -56,7 +56,7 @@
     },
     "README.md": {
       "mode": "100644",
-      "sha256": "d53a6107c9164ed5881e7670dba0d8b60265b42a025cd151bed36146cc0f76d4"
+      "sha256": "a44190d27cd85d2bc7041ba5df75468aefa2e224afd693e031be91f0a1b38d79"
     },
     "SECURITY.md": {
       "mode": "100644",
@@ -84,7 +84,7 @@
     },
     "docs/CONTRIBUTIONS.md": {
       "mode": "100644",
-      "sha256": "6d67aa6622cd6ffa92b0a782bf11829718320632cadf69787df847bf6f51b985"
+      "sha256": "20ded3be223e792068bc14b9968d3f8b8091384b788fc99dde2578d8d1da0bcf"
     },
     "docs/DEPOSIT_NOTICES.md": {
       "mode": "100644",
@@ -92,11 +92,11 @@
     },
     "docs/EPOCH_MAINTENANCE.md": {
       "mode": "100644",
-      "sha256": "4a28b65dda4d6da01e560072f89d639b2df1e39f8b37ad681acc5df92b1852c5"
+      "sha256": "2af3d1619ba176c818a18d261590b5a3156c979920510364870a73053f36e081"
     },
     "docs/FORECAST_SCORING.md": {
       "mode": "100644",
-      "sha256": "810d96b6a173b3b470e0d3a37915b5fb99056210ff38a8e9344cf78f49cff855"
+      "sha256": "13fd5fda5e8a5035688a5f18dd7ffcad828f29c85b8ece554e74f85d62c44088"
     },
     "docs/GLOSSARY.md": {
       "mode": "100644",
@@ -144,7 +144,7 @@
     },
     "docs/MINER_QUICKSTART.md": {
       "mode": "100644",
-      "sha256": "2193084e28c3887a39177a14569253525a660dd208e1833a18748c457d2cc9d9"
+      "sha256": "f85c99beef855cb4968f343e1486ebb3f41ab5a9f9ba3ffc6bd2fc6d0b4d2f8c"
     },
     "docs/MINER_SETUP.md": {
       "mode": "100644",
@@ -152,15 +152,15 @@
     },
     "docs/ORDINARY_SCORING.md": {
       "mode": "100644",
-      "sha256": "8d92c221960f50654ee4093dec4049f9ac794a0dac57ea911634bf6c2c7af276"
+      "sha256": "f0417c66434a8c5f19e3a68dcdb22791ca6cbad3902b6a39dd1abdfe8e6699fd"
     },
     "docs/PARTICIPATION.md": {
       "mode": "100644",
-      "sha256": "cc0e825666dab82ea39d7909fc3e67e1bce58d3c6ad374e792b84290cda84592"
+      "sha256": "8b8f6838aadcaf720894ca3f954d132782069c64b30606f87aaf3b27c843e906"
     },
     "docs/POINTS_MODE.md": {
       "mode": "100644",
-      "sha256": "7d892fb00ade91661c1761858321724f455cba5f568cb614834d593a1e9a34a5"
+      "sha256": "d5dc1355e127391450203088ea4eead156a746825ce7a37fe4696ac25c0cfb03"
     },
     "docs/RECEIPT_READER_RELEASE.md": {
       "mode": "100644",
@@ -168,7 +168,7 @@
     },
     "docs/REPORTS.md": {
       "mode": "100644",
-      "sha256": "aec257e777a0c6229028953bee8c21db81daf206850146c778bd762688384274"
+      "sha256": "dda2e20495eeb1d31fadddcd0f18d2416c944194493bc619cc0949eeb331d7b5"
     },
     "docs/REPORT_COMMITMENT_PROTOCOL.md": {
       "mode": "100644",
@@ -196,7 +196,7 @@
     },
     "docs/SCORING.md": {
       "mode": "100644",
-      "sha256": "5a64b39102e93fbd10fc78cb35a2f69497404c0304d5676f9837d5305fd2d0e1"
+      "sha256": "e8fcaf379fc080720a093043cd3ef0cb0ce8a887cd3beaa68c9933980c8b38c6"
     },
     "docs/STARTER_ENTRY.md": {
       "mode": "100644",
@@ -208,7 +208,7 @@
     },
     "docs/VALIDATOR_QUICKSTART.md": {
       "mode": "100644",
-      "sha256": "7eb7b1a6404fb5981cb5001e730012a4b0edb44a94a4fd0aa5ce837222de9ee0"
+      "sha256": "1e5a1a3f176994a007289e72c3cdd53bee3425ce4e6d28187c22f6959c8e1059"
     },
     "docs/VERIFYING_SCORES.md": {
       "mode": "100644",
@@ -1992,7 +1992,7 @@
     },
     "noah/reports/backing/collector.py": {
       "mode": "100644",
-      "sha256": "9daf89c10baa56754a9c40f5d3adc3b0aa3ddd28a32338f4a74b0f72e76ebe1f"
+      "sha256": "902c7773c78f19c94e1e2599624dafaa0bb4802b884e22fd48e873a5f60d76cd"
     },
     "noah/reports/backing/commitment_quota.py": {
       "mode": "100644",
@@ -2012,7 +2012,7 @@
     },
     "noah/reports/backing/finality.py": {
       "mode": "100644",
-      "sha256": "fb2f2ca9a7d6bf7050b4cb2dc2df9d16638e97c9af77452182a062a99bec7d75"
+      "sha256": "d114e083035543626583d2a56beae384712d44d036ce3229e75928a1947459c1"
     },
     "noah/reports/backing/forecast_quota.py": {
       "mode": "100644",
@@ -2404,7 +2404,7 @@
     },
     "noah/reports/tests/test_finality.py": {
       "mode": "100644",
-      "sha256": "48b93ebedb81f8eed19f52725336484a25ef252948c34d1e7d8d299c2410d631"
+      "sha256": "5979971327ccc3e62e9df4289feb3b2553ebc7165abf2f82da7ae1a07b628ac3"
     },
     "noah/reports/tests/test_forecast_baselines.py": {
       "mode": "100644",
@@ -2585,6 +2585,10 @@
     "noah/reports/tests/test_sdk_timeout.py": {
       "mode": "100644",
       "sha256": "fd00af16e33fcfe0f603c185c76fe9a8259af35fe90d931bd5d1167443fb3f99"
+    },
+    "noah/reports/tests/test_shared_decode_once.py": {
+      "mode": "100644",
+      "sha256": "7fe7fbe9c46a94316c484a2270bcddd77d5101f4c0242ab12547f612344b21d9"
     },
     "noah/reports/tests/test_shared_engine.py": {
       "mode": "100644",
@@ -3341,7 +3345,7 @@
   },
   "review": {
     "date": "2026-12-17",
-    "evidence_sha256": "f49d3bc26d7997775b1f6e2d97c7d11c39ef9547ff115f816b30d954d0e10c12",
+    "evidence_sha256": "6f1106f09ab3278637dec27e6ded3e29452373d99ef872ff24bfedda25b116b3",
     "owner": "NOAH public release review",
     "status": "reviewed"
   },

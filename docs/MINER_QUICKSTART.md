@@ -2,9 +2,9 @@
 
 For Finney runtime 508, configure the [signed runtime registry](RUNTIME_COMPATIBILITY.md#install-the-reviewed-finney-registry) before using proof-backed deposit tools. Runtime 508 reports and other runtime consumers require the configured registry and public verification key. Bundled 501 report pins remain available for historical reads.
 
-> Mainnet uses V2.2 (`points-204040-v2-2`, policy/7) from December 8, 2026 at 00:00 UTC (scoring day 1359). The current deposit obligation is 10% of the previous UTC day's eligible earnings, and the contribution bonus is 0 at a 10% lifetime ratio and 40 at 15%. Scoring days before 1359 keep the V2.1 (`points-204040-v6`, policy/6) 50% obligation and the bonus of 0 at 50% and 40 at 75%, from November 24, 2026 at 00:00 UTC (scoring day 1345). V2 (`points-204040-v5`, policy/5) remains the policy for its earlier results.
+> Mainnet used V2.2 (`points-204040-v2-2`, policy/7) for December 8 through December 16, 2026 UTC. V2.3 applies from December 17, 2026 at 00:00 UTC. The current deposit obligation is 10% of the previous UTC day's eligible earnings, and the contribution bonus is 0 at a 10% lifetime ratio and 40 at 15%. Scoring days before 1359 keep the V2.1 (`points-204040-v6`, policy/6) 50% obligation and the bonus of 0 at 50% and 40 at 75%, from November 24, 2026 at 00:00 UTC (scoring day 1345). V2 (`points-204040-v5`, policy/5) remains the policy for its earlier results.
 >
-> V2.3 (`points-204040-v2-3`, policy/8) is held: it has no effective day yet and is not active on Mainnet. V2.2 remains the live mode. V2.3 adds the [Maintenance Deposit](ORDINARY_SCORING.md#maintenance-deposit), starts a newly registered seat's history on its registration day, and adds a [daily requirement](ORDINARY_SCORING.md#daily-requirement): a forecast commit and a Maintenance Deposit every day. Forecast scoring itself is already on under V2.2 and does not wait for V2.3; see [Forecast scoring](FORECAST_SCORING.md).
+> V2.3 (`points-204040-v2-3`, policy/8) applies on Mainnet from December 17, 2026 at 00:00 UTC. December 16 stays on V2.2; older days keep their recorded policies. V2.3 adds the [Maintenance Deposit](ORDINARY_SCORING.md#maintenance-deposit), starts a newly registered seat's history on its registration day, and adds a [daily requirement](ORDINARY_SCORING.md#daily-requirement): a forecast commit and a Maintenance Deposit every day. Forecast scoring itself is already on under V2.2 and does not wait for V2.3; see [Forecast scoring](FORECAST_SCORING.md).
 
 Mainnet uses ordinary onboarding with no starter pool or entry payment.
 See [ordinary scoring](ORDINARY_SCORING.md).
@@ -128,7 +128,7 @@ calculation with verified identity/history, successful publication and chain
 application. No upfront deposit is required. There is no shared pool or allowance.
 Actual earnings on UTC day D create an obligation during D+1, assessed at its
 close. Scoring days before 1359 keep a 50% obligation, with a bonus of 0 at 50% and 40 at 75%. From scoring day 1359 (December 8, 2026 UTC) the current rule is a 10% obligation, with a bonus of 0 at 10% and 40 at 15%. The obligation is due the UTC day after the earnings, and that later day chooses the rate. Deposits counted on day 1359 are the first at 10% and cover earnings from day 1358 (December 7, 2026 UTC). Deposits counted on day 1358 are the last at 50% and cover earnings from day 1357 (December 6, 2026 UTC). Read [the complete examples](ORDINARY_SCORING.md).
-Its [Maintenance Deposit](ORDINARY_SCORING.md#maintenance-deposit) section explains the held rule that keeps a streak with a smaller deposit. V2.3 is held: if it is switched on, register first and then deposit, and send a forecast commit and a Maintenance Deposit every UTC day after your registration day. See [daily requirement](ORDINARY_SCORING.md#daily-requirement).
+Its [Maintenance Deposit](ORDINARY_SCORING.md#maintenance-deposit) section explains the rule that keeps a streak with a smaller deposit. From December 17, 2026 UTC, V2.3 requires that you register first and then deposit, and send a forecast commit and a Maintenance Deposit every UTC day after your registration day. See [daily requirement](ORDINARY_SCORING.md#daily-requirement).
 
 ## 5. Make ongoing contributions when appropriate
 
@@ -185,7 +185,7 @@ Keep each comment on its own line. A label alone does not select a network.
 | `stake_position` | `miner` when contributing earnings staked to your miner hotkey |
 | `[ark] ark_coldkey` | `5EL1nNebm9e3iKBz3G8vELKYqYVWN4iyda8a79esydKBsba3` |
 | `designated_validator_hotkey` | `5DLQGc9DoabXWGp4s4vktHyGEA3itg8twResPfDZ4qw8RZJV` |
-| `[deposit] obligation` | `10` for current Mainnet V2.2 (scoring day 1359, December 8, 2026 UTC). Use `50` only for a V2.1 day before that switch. A file that already sets `50` keeps 50 until you edit it |
+| `[deposit] obligation` | `10` for Mainnet from December 8, 2026 UTC, including V2.3 from December 17. Use `50` only for a V2.1 day before that switch. A file that already sets `50` keeps 50 until you edit it |
 | `[deposit] mode` | `custom` for an individually reviewed amount |
 | `amount_noah` | Your chosen ongoing contribution, based on actual earnings and credit |
 | `reserve_noah` | Your chosen amount to retain; the generic example reserves one NOAH |
