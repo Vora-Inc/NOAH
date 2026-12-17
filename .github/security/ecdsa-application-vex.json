@@ -1964,7 +1964,7 @@
     },
     "noah/reports/adjudication_contract.py": {
       "mode": "100644",
-      "sha256": "dba652b9e8c9848bd277e9d1c0abdb661374f1249add1c57b742801884a109a4"
+      "sha256": "34857988cc08c33072fc719aafd9c4d64062d74685dc9606346b750b8e5bcd53"
     },
     "noah/reports/artifacts.py": {
       "mode": "100644",
@@ -2336,7 +2336,7 @@
     },
     "noah/reports/tests/test_adjudication_contract.py": {
       "mode": "100644",
-      "sha256": "8d48b0045c9e9ed6896978328ad350efec0c5f312c7160e051c18ebc96f81513"
+      "sha256": "602256d81e50150647d4d66347587140717f2cd800abf31f8a053c56c0b43676"
     },
     "noah/reports/tests/test_artifacts.py": {
       "mode": "100644",
@@ -3340,8 +3340,8 @@
     }
   },
   "review": {
-    "date": "2026-12-16",
-    "evidence_sha256": "9ed646b7c571a6287d014c2c71730af44c14adae943252a066650f2fef953417",
+    "date": "2026-12-17",
+    "evidence_sha256": "f49d3bc26d7997775b1f6e2d97c7d11c39ef9547ff115f816b30d954d0e10c12",
     "owner": "NOAH public release review",
     "status": "reviewed"
   },
