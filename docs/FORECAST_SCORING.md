@@ -8,6 +8,8 @@ Miners can forecast how the subnets' emission shares will move. Each day the val
 
 This guide gives the exact rules. For commands, see [Miner reports](REPORTS.md#daily-emission-forecasts). Forecast points are an allocation input, like the report bonus. They are not a token payment. Rewards depend on other miners' scores and the final published weights.
 
+Forecast round publication and collection are polled every 30 seconds by a dedicated dispatcher inside the validator. Scoring and epoch maintenance do not postpone these polls. The existing paired-reader checks, assignment signer, immutable documents, collector limits and independent website delivery remain in place.
+
 ## When payment starts
 
 - Scoring day 1370 is December 19, 2026. It is the first day that can pay forecast points.

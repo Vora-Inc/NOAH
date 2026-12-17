@@ -1,4 +1,4 @@
-"""Start the forecast collection cycle from the validator loop. Never waits for it.
+"""Start forecast collection from its independent dispatcher. Never waits for it.
 
 Attached only when ``NOAH_FORECAST_LANE_ENABLED`` is true (which itself needs
 ``NOAH_REPORT_REWARD=bonus-110-split-v1``). With the shipping defaults this
@@ -7,7 +7,7 @@ module is not imported and the loop does nothing extra.
 The cycle is slow chain reading (thousands of blocks for one round). It must
 not delay ordinary scoring, weight publication or report scoring. So:
 
-* ``tick`` runs after the loop's publication steps and only starts a separate
+* ``tick`` is polled independently of scoring and maintenance and starts a separate
   process using the isolated report interpreter. It returns at once and never
   waits for the child.
 * At most one child runs. A child that outlives ``CHILD_LIMIT_SECONDS`` is

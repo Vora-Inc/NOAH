@@ -206,14 +206,13 @@ def test_working_hook_returns_the_tick_state(adapter, monkeypatch):
     assert runtime.run_forecast_cycle(adapter) == "running"
 
 
-def test_loop_calls_the_hook_after_ordinary_publication_and_report_steps():
+def test_loop_starts_independent_forecasts_before_daily_and_maintenance_work():
     source = (Path(hook.__file__).parent / "loop.py").read_text()
-    weekly = source.index("publish_weekly(chain)")
-    daily = source.index("publish_daily_supplements(chain)")
-    forecast = source.index("run_forecast_cycle(chain, diagnostic)")
-    tick = source.index("result = tick(") if "result = tick(" in source else 0
-    assert tick < weekly < daily < forecast
-    assert source.count("run_forecast_cycle(") == 1
+    dispatch = source.index("with forecast_running(chain, diagnostic):")
+    tick = source.index("result, last_attempted_height = tick(", dispatch)
+    maintenance = source.index("maintain(chain, lock_path)", tick)
+    assert dispatch < tick < maintenance
+    assert "run_forecast_cycle(chain, diagnostic)" not in source
 
 
 def test_hook_module_holds_no_signing_or_key_loading():

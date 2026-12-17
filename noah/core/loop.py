@@ -2497,37 +2497,36 @@ def run_forever(
     # runs at most a handful of times per process, not every poll forever.
     day_zero_cache = {}
 
-    count = 0
-    while iterations is None or count < iterations:
-        result, last_attempted_height = tick(
-            chain,
-            settle_blocks=settle_blocks,
-            state_path=state_path,
-            lock_path=lock_path,
-            last_attempted_height=last_attempted_height,
-            last_attempted_tempo=last_attempted_tempo,
-            identity=identity,
-            refused_heights=refused_heights,
-            day_zero_cache=day_zero_cache,
-            day_catchup=day_catchup,
-        )
-        # Carried forward exactly the way `last_attempted_height` itself
-        # already is (see `TickResult.last_attempted_tempo`'s own comment
-        # for why this travels on the result object instead of a third
-        # return-tuple element). Round 13 (2026-08-29).
-        last_attempted_tempo = result.last_attempted_tempo
-        from .epoch_work import maintain
-        maintain(chain, lock_path)
-        from .report_runtime import publish_weekly, publish_daily_supplements, run_forecast_cycle
-        publish_weekly(chain)
-        publish_daily_supplements(chain)
-        # Default OFF. With the forecast lane on it starts a separate read-only
-        # process and returns at once; it cannot raise or wait.
-        run_forecast_cycle(chain, diagnostic)
-        diagnostic(f"[loop] {result.outcome}: {result.detail}", severity=result.log_severity)
-        if on_tick is not None:
-            on_tick(result)
-        count += 1
-        if iterations is None or count < iterations:
-            sleep(poll_seconds)
+    from .forecast_dispatcher import running as forecast_running
+    with forecast_running(chain, diagnostic):
+        count = 0
+        while iterations is None or count < iterations:
+            result, last_attempted_height = tick(
+                chain,
+                settle_blocks=settle_blocks,
+                state_path=state_path,
+                lock_path=lock_path,
+                last_attempted_height=last_attempted_height,
+                last_attempted_tempo=last_attempted_tempo,
+                identity=identity,
+                refused_heights=refused_heights,
+                day_zero_cache=day_zero_cache,
+                day_catchup=day_catchup,
+            )
+            # Carried forward exactly the way `last_attempted_height` itself
+            # already is (see `TickResult.last_attempted_tempo`'s own comment
+            # for why this travels on the result object instead of a third
+            # return-tuple element). Round 13 (2026-08-29).
+            last_attempted_tempo = result.last_attempted_tempo
+            from .epoch_work import maintain
+            maintain(chain, lock_path)
+            from .report_runtime import publish_weekly, publish_daily_supplements
+            publish_weekly(chain)
+            publish_daily_supplements(chain)
+            diagnostic(f"[loop] {result.outcome}: {result.detail}", severity=result.log_severity)
+            if on_tick is not None:
+                on_tick(result)
+            count += 1
+            if iterations is None or count < iterations:
+                sleep(poll_seconds)
     return last_attempted_height
