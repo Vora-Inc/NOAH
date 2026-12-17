@@ -798,6 +798,115 @@ def _registration_days_for(runner_chain, store, seats, to_block):
     return registration_days
 
 
+def _current_registration_days(runner_chain, store, fixture, to_block):
+    """Policy /8: each live fixture seat's current registration day, by uid.
+
+    The same dual-sourced ``BlockAtRegistration`` read and stored block day as
+    ``_registration_days_for``. A live seat without a registration block is
+    refused, never defaulted: its history start would be unknown.
+    """
+    registration_block_by_uid = runner_chain.registration_blocks(to_block)
+    days = {}
+    for row in fixture["miners"]:
+        uid = row["uid"]
+        if uid is None:
+            continue
+        block = registration_block_by_uid.get(uid)
+        if block is None:
+            raise Refusal(f"seat {uid} has no current registration block at {to_block}")
+        day = store.registration_block_day(block)
+        if day is None:
+            day = store.record_registration_block_day(block, runner_chain.block_timestamp(block))
+        days[str(uid)] = day
+    return days
+
+
+class ForecastCommitsPending(ChainUnreadable):
+    """A day's forecast commits are not known yet: either a round document was
+    accepted and the forecast cycle has not recorded that day's on-time commits,
+    or no document has been accepted and the "no round" deadline has not passed.
+    Data not yet available, like an unanswered chain read: the day is read again
+    later, and never scored as if nobody had committed."""
+
+
+NO_ROUND_AFTER_DAYS = 2  # "no round" is saved from 00:00 UTC of day D+2, 24 hours after D closes
+
+
+def finalized_chain_time(runner_chain):
+    """The finalized head block's own timestamp, in seconds. Never the local clock."""
+    head = runner_chain.head_block()
+    if isinstance(head, bool) or not isinstance(head, int) or head < 0:
+        raise ChainUnreadable(f"invalid finalized head: {head!r}")
+    runner_chain.block_hash(head)
+    timestamp = runner_chain.block_timestamp(head)
+    if isinstance(timestamp, bool) or not isinstance(timestamp, int) or timestamp <= 0:
+        raise ChainUnreadable(f"invalid finalized block timestamp: {timestamp!r}")
+    return timestamp
+
+
+def _forecast_commits(directory, fixture, hotkeys, *, maintenance_day, day, day_anchor_ts, to_block,
+                      genesis_hash, netuid, finalized_time):
+    """Policy /8: each live seat's on-time forecast commit per day, by uid.
+
+    One entry per day from ``maintenance_day`` through ``day``: 1 when the seat's
+    current hotkey is in that day's daily commit record, 0 when not, None when no
+    round document was accepted for that day (part (a) is then skipped for
+    everyone). A day with an accepted document and no record yet waits until the
+    forecast cycle records it, never read as "no commit". A day with no document
+    and no record waits too, until the finalized chain time (``finalized_time()``,
+    read only then) reaches 00:00 UTC of the day after next; from then on it is
+    recorded once as no round, and a saved record is final. The scored day's
+    record must end at this day's own ``to_block``.
+    """
+    from datetime import datetime, timezone
+
+    from ..reports import forecast_daily
+    from ..reports.forecast_collector import ForecastStateRefused
+    from ..reports.forecast_cycle import load_publication
+
+    if directory is None:
+        raise Refusal("policy /8 needs the submitted record directory for forecast commits")
+    genesis = genesis_hash.removeprefix("0x")
+    keys = {}
+    for row in fixture["miners"]:
+        uid = row["uid"]
+        if uid is None:
+            continue
+        hotkey = hotkeys.get(uid)
+        if hotkey is None:
+            raise Refusal(f"seat {uid} has no scored hotkey for its forecast commits")
+        keys[uid] = public_key_of(hotkey).hex()
+    rows = {str(uid): [] for uid in keys}
+    for scored in range(maintenance_day, day + 1):
+        round_date = datetime.fromtimestamp(day_anchor_ts + scored * DAY_SECONDS, timezone.utc).date().isoformat()
+        try:
+            record = forecast_daily.load(directory, round_date)
+            if record is None:
+                if load_publication(directory, round_date) is not None:
+                    raise ForecastCommitsPending(
+                        f"day {scored}: round {round_date} was accepted and its on-time commits "
+                        f"are not recorded yet")
+                deadline = day_anchor_ts + (scored + NO_ROUND_AFTER_DAYS) * DAY_SECONDS
+                if finalized_time() < deadline:
+                    raise ForecastCommitsPending(
+                        f"day {scored}: no round document for {round_date} is accepted yet; it is "
+                        f"recorded as no round only once the finalized chain reaches "
+                        f"{datetime.fromtimestamp(deadline, timezone.utc).isoformat()}")
+                record = forecast_daily.retain(directory, forecast_daily.no_round(
+                    round_date, genesis_hash=genesis, mining_netuid=netuid))
+        except ForecastStateRefused as error:
+            raise Refusal(f"day {scored}: forecast commit state refused ({error})") from None
+        if record["genesis_hash"] != genesis or record["mining_netuid"] != netuid:
+            raise Refusal(f"day {scored}: forecast commit record belongs to another chain or subnet")
+        if scored == day and record["status"] == "round" and record["last_block"] != to_block:
+            raise Refusal(f"day {scored}: forecast commit record ends at block {record['last_block']}, "
+                          f"not at this day's last block {to_block}")
+        committed = set(record["hotkeys"])
+        for uid, key in keys.items():
+            rows[str(uid)].append(None if record["status"] == "no_round" else int(key in committed))
+    return rows
+
+
 def _entry_allocation(store, coldkey, hotkey, amount, *, through_day):
     """Allocate the first ``amount`` eligible NOAH across its actual receipt days.
 
@@ -1752,6 +1861,18 @@ class ChainAdapter:
                     fixture["pointsObligationSwitchDay"] = points.obligation_switch_day
                     if getattr(points, "direct_v2_2", False):
                         fixture["pointsPredecessorMode"] = "points-204040-v5"
+                if getattr(points, "v2_3", False) and day >= points.maintenance_day:
+                    fixture["pointsMaintenanceDepositDay"] = points.maintenance_day
+                    fixture["pointsCurrentRegistrationDays"] = _current_registration_days(
+                        self.runner_chain, store, fixture, to_block
+                    )
+                    fixture["pointsForecastCommits"] = _forecast_commits(
+                        self._submitted_record_dir, fixture, scored_seat_hotkeys,
+                        maintenance_day=points.maintenance_day, day=day,
+                        day_anchor_ts=self.day_anchor_ts, to_block=to_block,
+                        genesis_hash=self.runner_chain.genesis_hash(), netuid=self.netuid,
+                        finalized_time=lambda: finalized_chain_time(self.runner_chain),
+                    )
                 if getattr(points, "amended", False):
                     from ..points.receipts import from_evidence
                     fixture["pointsReceipts"] = from_evidence(self._foreign_valuation_evidence, ema=getattr(points, "ema", False))
@@ -1852,15 +1973,21 @@ class ChainAdapter:
         mode = getattr(self, "scoring_mode", "legacy")
         manifest = points.manifest if points is not None else None
         profile_snapshot = load_parameters_snapshot()
-        if getattr(points, "v6", False) or getattr(points, "v2_2", False):
+        if getattr(points, "v6", False) or getattr(points, "v2_2", False) or getattr(points, "v2_3", False):
             manifest = points.manifest_for_day(day)
             mode = manifest["scoring_mode"]
-            if day < points.switch_day:
-                from ..points.onboarding import PROFILE
+            if day < points.switch_day or (
+                getattr(points, "v2_3", False) and day < points.maintenance_day
+            ):
+                from ..points.onboarding import PROFILE, V6_PROFILE, V2_2_PROFILE
                 from ..scoring.parameters import ENV_VAR
 
                 configured = Path(os.environ[ENV_VAR])
-                predecessor = load_parameters_snapshot({ENV_VAR: str(configured.with_name(PROFILE + ".json"))})
+                prior_profile = (
+                    V2_2_PROFILE if day >= points.obligation_switch_day
+                    else V6_PROFILE if day >= points.switch_day else PROFILE
+                ) if getattr(points, "v2_3", False) else PROFILE
+                predecessor = load_parameters_snapshot({ENV_VAR: str(configured.with_name(prior_profile + ".json"))})
                 economics = lambda profile: {k: v for k, v in profile.items() if k not in ("profileVersion", "createdAt")}
                 if economics(predecessor.profile) != economics(profile_snapshot.profile):
                     raise CalculationEvidenceRefused("V2 and V2.1 profiles have different economics")
@@ -1945,7 +2072,7 @@ class ChainAdapter:
         bps = getattr(self, "burn_allocation_bps", 0)
         if bps == 0 or not any(vector.values()):
             return vector
-        if getattr(self, "scoring_mode", None) not in ("points-204040-v5", "points-204040-v6", "points-204040-v2-2"):
+        if getattr(self, "scoring_mode", None) not in ("points-204040-v5", "points-204040-v6", "points-204040-v2-2", "points-204040-v2-3"):
             raise PublicationRefused("nonzero burn allocation requires V2")
         if self._calculation_reference is None or self._submitted_record_dir is None:
             raise PublicationRefused("burn allocation requires the retained pre-burn calculation")

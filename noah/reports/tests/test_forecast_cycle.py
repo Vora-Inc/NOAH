@@ -358,7 +358,7 @@ def test_command_runs_one_cycle_over_a_supplied_session_and_never_prints_the_end
         return Session()
 
     import noah.reports.forecast_archive as archive
-    monkeypatch.setattr(archive, "SubstrateArchiveSource", lambda substrate, mining_netuid: chain)
+    monkeypatch.setattr(archive, "SubstrateArchiveSource", lambda substrate, mining_netuid, reopen: chain)
     secret = "wss://archive.invalid/key-do-not-print"
     status = cli.execute(arguments(tmp_path), connect=connect, environ={cli.ENDPOINT_ENV: secret})
     assert opened == [secret, "runtime"] and Session.closed
@@ -394,3 +394,181 @@ def test_command_is_registered_with_the_validator_report_commands():
     args = build_parser().parse_args(["validator", "forecast-cycle", "--state", "/s", "--netuid", "82"])
     assert args.action == "forecast-cycle" and args.signer is None and args.endpoint_file is None
     assert not hasattr(args, "endpoint")          # the endpoint is never a command-line value
+
+
+def test_daily_commits_are_recorded_once_the_round_date_ends(tmp_path):
+    """Policy /8: the cycle records who committed on time for an accepted round
+    as soon as its UTC date has ended, long before the round itself resolves."""
+    from noah.reports import forecast_daily
+
+    deliver(tmp_path / "inbox", f.document(0))
+    before = run(tmp_path, chain_for(0, f.snapshot_block(1) - 1, reveal=False))
+    assert before["accepted"] == [f.round_date(0)] and before["daily_recorded"] == []
+    assert before["daily_pending"][0]["round_date"] == f.round_date(0)
+    after = run(tmp_path, chain_for(0, f.snapshot_block(1) + 5, reveal=False))
+    assert after["daily_recorded"] == [{"round_date": f.round_date(0), "hotkeys": 2}]
+    record = forecast_daily.load(tmp_path, f.round_date(0))
+    assert record["hotkeys"] == sorted([A, B]) and record["last_block"] == f.snapshot_block(1) - 1
+    assert load_round(tmp_path, f.round_date(0)) is None  # the round itself is still open
+    assert state.validate_member(f"{state.DAILY}/{f.round_date(0)}.json",
+                                 forecast_daily.path_for(tmp_path, f.round_date(0)).read_bytes()) == record
+
+
+def _seat_commits(directory, hotkey_hex):
+    """What the validator's day read puts in the fixture for day 0, one seat."""
+    from noah.chain.ss58 import address_of
+    from noah.core.chain_adapter import _forecast_commits
+
+    fixture = {"miners": [{"uid": 0}]}
+    return _forecast_commits(directory, fixture, {0: address_of(bytes.fromhex(hotkey_hex))},
+                             maintenance_day=0, day=0, day_anchor_ts=f.FIRST_DAY_MS // 1000,
+                             to_block=f.snapshot_block(1) - 1, genesis_hash=f.GENESIS, netuid=f.MINING,
+                             finalized_time=lambda: f.FIRST_DAY_MS // 1000 + 2 * 86400)
+
+
+def test_a_round_refused_against_the_chain_is_no_round_for_the_day(tmp_path):
+    """Policy /8: a document refused against the chain is never accepted, so the
+    day has no round and the forecast part is skipped for everyone."""
+    deliver(tmp_path / "inbox", other_block(f.document(0)))
+    status = run(tmp_path, chain_for(0, f.snapshot_block(1) + 5, reveal=False))
+    assert status["refused"][0]["reason"] == "snapshot_block_hash_differs"
+    assert status["daily_recorded"] == [] and cycle.document_dates(tmp_path) == []
+    assert _seat_commits(tmp_path, A) == {"0": [None]}
+
+
+def test_a_round_that_later_voids_still_counts_its_on_time_commits(tmp_path):
+    """Void is decided days later from this validator's own reads; the daily
+    requirement uses only whether the commit was sent."""
+    deliver(tmp_path / "inbox", f.document(0))
+    chain = chain_for(0, f.closed_head(0) + RESOLVE_GRACE, reveal=False)
+    chain.fail[("emission_sample", f.document(0)["target_block"])] = "always"
+    status = run(tmp_path, chain)
+    assert status["daily_recorded"][0]["round_date"] == f.round_date(0)
+    assert load_round(tmp_path, f.round_date(0))["status"] == "void"
+    assert _seat_commits(tmp_path, A) == {"0": [1]}
+    assert _seat_commits(tmp_path, f.hotkey(9)) == {"0": [0]}
+
+
+RESOLVE_GRACE = cycle.RESOLVE_GRACE_BLOCKS
+
+
+def _save_no_round(directory, round_date):
+    from noah.reports import forecast_daily
+
+    return forecast_daily.retain(directory, forecast_daily.no_round(
+        round_date, genesis_hash=f.GENESIS, mining_netuid=f.MINING))
+
+
+def test_a_document_after_a_saved_no_round_is_refused_and_not_retained(tmp_path):
+    """(c) Scoring saved "no round" after the deadline; a document arriving later
+    is refused on every cycle with the reason the monitor reports, never kept."""
+    from noah.reports import forecast_daily
+
+    _save_no_round(tmp_path, f.round_date(0))
+    deliver(tmp_path / "inbox", f.document(0))
+    for _ in range(2):
+        status = run(tmp_path, chain_for(0, f.snapshot_block(1) + 5, reveal=False))
+        assert status["refused"] == [{"round_date": f.round_date(0),
+                                      "reason": forecast_daily.NO_ROUND_CONFLICT}]
+        assert status["accepted"] == [] and cycle.document_dates(tmp_path) == []
+        assert forecast_daily.load(tmp_path, f.round_date(0))["status"] == "no_round"
+    saved = json.loads((tmp_path / cycle.WORK / "cycle-status.json").read_text())
+    assert saved["refused"] == status["refused"]
+
+
+def test_a_retained_document_beside_a_saved_no_round_is_refused_every_cycle(tmp_path):
+    """(c) A race with scoring left both files: the daily step refuses the date
+    instead of skipping it, and the saved "no round" stays."""
+    from noah.reports import forecast_daily
+
+    deliver(tmp_path / "inbox", f.document(0))
+    run(tmp_path, chain_for(0, f.snapshot_block(1) - 1, reveal=False))  # accepted, day not ended
+    assert cycle.document_dates(tmp_path) == [f.round_date(0)]
+    _save_no_round(tmp_path, f.round_date(0))
+    for _ in range(2):
+        status = run(tmp_path, chain_for(0, f.snapshot_block(1) + 5, reveal=False))
+        assert {"round_date": f.round_date(0), "reason": forecast_daily.NO_ROUND_CONFLICT} in status["refused"]
+        assert status["daily_recorded"] == [] and status["daily_pending"] == []
+    assert forecast_daily.load(tmp_path, f.round_date(0))["status"] == "no_round"
+
+
+def test_a_document_the_chain_refuses_keeps_its_own_reason_after_a_saved_no_round(tmp_path):
+    """The chain check runs first: a document that disagrees with the chain is
+    reported for that, not as a no-round conflict, and is not retained."""
+    from noah.reports import forecast_daily
+
+    _save_no_round(tmp_path, f.round_date(0))
+    deliver(tmp_path / "inbox", other_block(f.document(0)))
+    status = run(tmp_path, chain_for(0, f.snapshot_block(1) + 5, reveal=False))
+    assert status["refused"] == [{"round_date": f.round_date(0), "reason": "snapshot_block_hash_differs"}]
+    assert cycle.document_dates(tmp_path) == []
+    assert forecast_daily.load(tmp_path, f.round_date(0))["status"] == "no_round"
+
+
+def test_command_reopens_a_lost_session_with_the_same_constructor_and_closes_every_session(tmp_path, monkeypatch):
+    opened, closed = [], []
+
+    class Session:
+        def __init__(self, number):
+            self.number = number
+
+        def init_runtime(self):
+            opened.append(("runtime", self.number))
+
+        def close(self):
+            closed.append(self.number)
+
+    def connect(url):
+        opened.append(("connect", len(opened)))
+        return Session(len(closed) + len([o for o in opened if o[0] == "connect"]))
+
+    kept = {}
+
+    def source(substrate, mining_netuid, reopen):
+        kept.update(first=substrate, reopen=reopen)
+        return f.MemoryChain(f.closed_head(0))
+
+    import noah.reports.forecast_archive as archive
+    monkeypatch.setattr(archive, "SubstrateArchiveSource", source)
+    original = cycle.run_cycle
+
+    def run_and_reopen(*args, **kwargs):
+        second = kept["reopen"]()
+        assert second is not kept["first"] and closed == [kept["first"].number]  # the dead one is closed first
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(cycle, "run_cycle", run_and_reopen)
+    cli.execute(arguments(tmp_path), connect=connect, environ={cli.ENDPOINT_ENV: "wss://x.invalid"})
+    assert [kind for kind, _ in opened] == ["connect", "runtime", "connect", "runtime"]
+    assert len(closed) >= 2  # both sessions closed by the end
+
+
+def test_a_connection_dropped_on_every_read_stays_pending_until_the_grace_point(tmp_path):
+    """A dropped websocket the reader cannot get past (every reopened session
+    drops too) is an incomplete read: pending, never void, before
+    reveal_close + RESOLVE_GRACE_BLOCKS."""
+    from noah.reports.forecast_archive import ArchiveSessionLost
+
+    class Dropping(f.MemoryChain):
+        def __init__(self, head):
+            super().__init__(head)
+            self.reopened = 0
+
+        def reopen(self):
+            self.reopened += 1
+
+        def _touch(self, method, number):
+            if (method, number) == ("emission_sample", document["target_block"]):
+                self.log.append((method, number))
+                raise ArchiveSessionLost(f"{method} (WebSocketConnectionClosedException)")
+            super()._touch(method, number)
+
+    document = f.document(0)
+    deliver(tmp_path / "inbox", document)
+    template = chain_for(0, f.closed_head(0) + cycle.RESOLVE_GRACE_BLOCKS - 1)
+    chain = Dropping(template.head)
+    chain.calls, chain.drift = template.calls, template.drift
+    status = run(tmp_path, chain)
+    assert status["resolved"] == [] and status["pending"][0]["reason"] == "incomplete_read_will_retry"
+    assert "ArchiveSessionLost" in status["pending"][0]["detail"]
+    assert load_round(tmp_path, f.round_date(0)) is None and chain.reopened >= 1

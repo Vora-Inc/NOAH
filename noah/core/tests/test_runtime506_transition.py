@@ -162,16 +162,14 @@ def test_506_corruption_or_registry_rollback_preserves_installed_bytes(registry)
 def test_distributed_506_registry_matches_existing_trust_and_historical_rows():
     service = Path(__file__).resolve().parents[3]
     folder = service / "runtime-approvals"
-    if not folder.is_dir():
-        folder = service.parents[1] / "_public_release/overlays/public/runtime-approvals"
     key = (folder / "finney-public-key.txt").read_text().strip()
     authority_fingerprint_sha256 = "c6703e557d01f4276e406c24ae01457c2d4ce3531f9e8fe01ec9a45d84573f89"
     assert sha256(bytes.fromhex(key)).hexdigest() == authority_fingerprint_sha256
     raw = (folder / "finney.approvals").read_bytes()
-    registry_sha256 = "46a3403e83fe9df3c700a0543345dfffb5dafc492a5a3821474306b21ff4a3db"
+    registry_sha256 = "a0b2eec7d19e3b3a798a478ec686f4d9fe0daa6f89f561a1dfa09c547e3b3fd4"
     assert sha256(raw).hexdigest() == registry_sha256
     rows = verify(raw, key)
-    assert set(rows) == {(CANDIDATE.genesis, n) for n in (497, 498, 499, 501, 502, 506, 507)}
+    assert set(rows) == {(CANDIDATE.genesis, n) for n in (497, 498, 499, 501, 502, 506, 507, 508)}
     assert rows[(PREVIOUS.genesis, 502)] == PREVIOUS
     # This assertion uses the real released metadata identity; unit fixtures above
     # deliberately use synthetic metadata and a disposable signing authority.

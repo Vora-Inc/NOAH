@@ -66,16 +66,32 @@ def execute(args, *, connect=None, environ=None):
         def connect(url):
             return live_sdk(url, auto_discover=False)
     from .forecast_archive import SubstrateArchiveSource
-    substrate = connect(endpoint)
+    sessions = []
+
+    def close_all():
+        for session in sessions:
+            close = getattr(session, 'close', None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    pass
+
+    def open_session():
+        # A new session from the same constructor; a timed-out one is closed by
+        # the SDK itself and refuses every later request.
+        close_all()
+        session = connect(endpoint)
+        sessions.append(session)
+        session.init_runtime()
+        return session
+
     try:
-        substrate.init_runtime()
-        source = SubstrateArchiveSource(substrate, mining_netuid=args.netuid)
+        source = SubstrateArchiveSource(open_session(), mining_netuid=args.netuid, reopen=open_session)
         return cycle.run_cycle(state, source, mining_netuid=args.netuid, documents=args.documents,
                                trusted_public_key=args.signer, deadline_seconds=args.deadline_seconds)
     finally:
-        close = getattr(substrate, 'close', None)
-        if callable(close):
-            close()
+        close_all()
 
 
 def scheduled_invocation(environ):

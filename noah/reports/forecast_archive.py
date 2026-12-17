@@ -6,7 +6,10 @@ three things to whatever ``source`` actually talks to a node:
 * a cache, so a block that is already read is not read again (finalized
   history does not change);
 * a request budget, counted per read that reaches the source;
-* bounded retries for transport faults.
+* bounded retries for transport faults. A source whose session timed out,
+  was closed or lost its connection (``ArchiveSessionLost``) is reopened
+  through its ``reopen()`` before the retry; the retry still counts against
+  the retries and the budget.
 
 When the budget runs out, the retries run out, a block is above the finalized
 head, or a response has the wrong shape, the reader raises
@@ -22,12 +25,16 @@ A ``source`` offers six read methods and nothing else:
 ``emission_sample(number) -> {netuid: [tao_in_emission, excess_tao]}``
 ``baseline_snapshot(number) -> {"subnets": {netuid: {...}}, "rank": int, "exponent": int | str}``
 
+A source may also offer ``reopen()``, which replaces a dead node session with
+a new one. It reads nothing from the chain.
+
 No method signs, submits or writes. ``SubstrateArchiveSource`` is the live
 implementation; tests use an in-memory source and never open a socket.
 """
 
 from __future__ import annotations
 
+import functools
 import re
 
 _HEX64 = re.compile(r"[0-9a-f]{64}\Z")
@@ -43,6 +50,10 @@ class ArchiveIncomplete(Exception):
 
 class ArchiveUnavailable(Exception):
     """A source's retryable fault (timeout, dropped connection, busy node)."""
+
+
+class ArchiveSessionLost(ArchiveUnavailable):
+    """The source's session timed out or is closed: reopen it, then retry."""
 
 
 def _require(condition, message):
@@ -121,13 +132,32 @@ class ArchiveReader:
         return {"requests": self.requests, "cache_hits": self.cache_hits, "retries": self.retried,
                 "request_budget": self._budget}
 
+    def _reopen(self, name):
+        reopen = getattr(self._source, "reopen", None)
+        if reopen is None:
+            return
+        try:
+            reopen()
+        except ArchiveIncomplete:
+            raise
+        except Exception as error:
+            raise ArchiveIncomplete(f"forecast archive: {name} session could not be reopened "
+                                    f"({type(error).__name__})") from None
+
     def _call(self, name, *args):
         last = None
+        lost = False
         for _ in range(self._retries + 1):
             _require(self.requests < self._budget, "request budget exhausted")
+            if lost:
+                self._reopen(name)
+                lost = False
             self.requests += 1
             try:
                 return getattr(self._source, name)(*args)
+            except ArchiveSessionLost as error:
+                last, lost = error, True
+                self.retried += 1
             except (ArchiveUnavailable, *TRANSIENT) as error:
                 last = error
                 self.retried += 1
@@ -188,6 +218,25 @@ class ArchiveReader:
         return calls
 
 
+def _guarded(read):
+    """Report a lost session as ``ArchiveSessionLost``; leave every other error as it is.
+
+    This includes an ``ArchiveIncomplete`` raised after the session closed: a
+    decoder that catches ``ValueError`` (``ReportRpcTimeout`` is one) would
+    otherwise turn a timeout into "unreadable"."""
+    @functools.wraps(read)
+    def guarded(self, *args):
+        try:
+            return read(self, *args)
+        except ArchiveUnavailable:
+            raise
+        except Exception as error:
+            if self._session_lost(error):
+                raise ArchiveSessionLost(f"{read.__name__} ({type(error).__name__})") from None
+            raise
+    return guarded
+
+
 class SubstrateArchiveSource:
     """Live source over an already connected read-only SDK session.
 
@@ -202,9 +251,40 @@ class SubstrateArchiveSource:
     Any read it cannot decode exactly makes the round void for everyone.
     """
 
-    def __init__(self, substrate, *, mining_netuid):
+    def __init__(self, substrate, *, mining_netuid, reopen=None):
         self._substrate = substrate
         self._netuid = mining_netuid
+        self._open_session = reopen
+
+    def reopen(self):
+        """Replace the session with a new one from the caller's own ``reopen``
+        (the same constructor that opened the first). Reads nothing."""
+        if self._open_session is None:
+            raise ArchiveIncomplete("forecast archive: the node session is lost and cannot be reopened")
+        self._substrate = self._open_session()
+
+    def _session_lost(self, error):
+        """The session is dead, so a retry on it would fail the same way.
+
+        That is: a timeout (the bounded SDK then closes its session and refuses
+        every request); any failure once it has closed; a dropped websocket
+        (closed with no close frame, or reset), which the SDK does not
+        reconnect because it runs with ``auto_reconnect=False``; and any failure
+        once the websocket reports it is no longer connected (a close frame
+        surfaces as an undecodable empty reply). A malformed reply on a
+        connected socket is not a lost session."""
+        from .backing.sdk_client import ReportRpcTimeout
+        lost = (ReportRpcTimeout, OSError)
+        try:
+            from websocket import WebSocketException
+        except ImportError:   # No websocket client installed: only the other checks apply.
+            pass
+        else:
+            lost += (WebSocketException,)
+        socket = getattr(self._substrate, "websocket", None)
+        return (isinstance(error, lost)
+                or getattr(self._substrate, "_report_closed", False) is True
+                or (socket is not None and getattr(socket, "connected", True) is False))
 
     def _rpc(self, method, params):
         response = self._substrate.rpc_request(method, params)
@@ -218,9 +298,11 @@ class SubstrateArchiveSource:
             raise ArchiveUnavailable("block hash")
         return value
 
+    @_guarded
     def genesis_hash(self):
         return self._hash(0)[2:]
 
+    @_guarded
     def finalized_head(self):
         header = self._rpc("chain_getHeader", [self._rpc("chain_getFinalizedHead", [])])
         return int(header["number"], 16)
@@ -233,15 +315,18 @@ class SubstrateArchiveSource:
         return {"hash": block_hash, "number": number, "timestamp_ms": timestamp,
                 "finalized": True, "finality": {"matches": True, "method": "canonical-below-finalized-head"}}
 
+    @_guarded
     def block_ref(self, number):
         row = self._row(number)
         return {"hash": row["hash"][2:], "timestamp_ms": row["timestamp_ms"]}
 
+    @_guarded
     def block_calls(self, number):
         from .backing.collector import _decode_block
         calls, _raw = _decode_block(self._substrate, self._row(number), mining_netuid=self._netuid)
         return calls
 
+    @_guarded
     def emission_sample(self, number):
         block_hash = self._hash(number)
         sample = {}
@@ -253,6 +338,7 @@ class SubstrateArchiveSource:
                 pair[index] = int(amount)
         return sample
 
+    @_guarded
     def baseline_snapshot(self, number):
         from .forecast_chain_reader import read_baseline_snapshot, sdk_layout
         block_hash = self._hash(number)

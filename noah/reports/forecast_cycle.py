@@ -5,7 +5,7 @@ only when the forecast lane is on. It is the scheduled half of the lane; the
 scoring half (``core.forecast_runtime``) reads what this retains and reads no
 chain.
 
-Each cycle does two things, in this order:
+Each cycle does three things, in this order:
 
 1. Accept. Every ``<YYYY-MM-DD>.json`` in the configured documents directory
    that is not yet retained is checked and, if it passes, written once to
@@ -15,7 +15,21 @@ Each cycle does two things, in this order:
    the eligible subnet list equal to the list derived from the chain's own
    subnets at that block. This process only verifies. It cannot sign and loads
    no key; whoever signs the daily document does so elsewhere (S0 C2).
-2. Resolve. Every retained document without a round record is resolved once
+2. Record daily commits (policy /8). Every retained document without a daily
+   commit record gets one once its UTC date has ended at the finalized head:
+   which hotkeys sent an on-time commit for that round within that date
+   (``forecast_daily``), written once to ``forecast-state/daily-commits/``. An
+   incomplete read is retried by the next cycle, never recorded.
+
+   The scoring side also writes into ``forecast-state/daily-commits/``: when a
+   scored day still has no accepted round document once the finalized chain
+   reaches 00:00 UTC two days after that day began (24 hours after it closed),
+   scoring saves a "no round" record for it (``core.chain_adapter``). A saved
+   record is final. A round document for such a date is refused in step 1 and
+   is not retained; one retained anyway (a race with scoring) is refused in
+   step 2 on every cycle. Both carry the reason
+   ``forecast_daily.NO_ROUND_CONFLICT``, which the monitor reports.
+3. Resolve. Every retained document without a round record is resolved once
    its reveal window is closed at the finalized head, oldest first, and the
    record is written once to ``forecast-state/rounds/``.
 
@@ -49,6 +63,8 @@ from .forecast_archive import ArchiveIncomplete, ArchiveReader, DEFAULT_REQUEST_
 from .forecast_collector import (
     ForecastStateRefused, RoundPending, load_round, resolve_round, retain_round, retained_dates,
 )
+from .forecast_daily import NO_ROUND_CONFLICT, collect_pending
+from .forecast_daily import load as load_daily
 from .forecast_round_doc import ForecastRoundRefused, eligible_subnets, verify_publication
 from .forecast_state import DOCUMENTS, MAX_DOCUMENT_BYTES, WORK, canonical, validate_member
 
@@ -161,6 +177,13 @@ class CachedSource:
 
     def expired(self):
         return self._deadline is not None and self._clock() >= self._deadline
+
+    def reopen(self):
+        """Pass a dead-session reopen to the live source. Reads nothing."""
+        self._alive()
+        reopen = getattr(self._source, "reopen", None)
+        if reopen is not None:
+            reopen()
 
     def genesis_hash(self):
         self._alive()
@@ -334,6 +357,18 @@ def accept_documents(directory, inbox, reader, *, trusted_public_key, mining_net
         if reason is not None:
             refuse(reason)
             continue
+        try:
+            saved = load_daily(directory, round_date)
+        except ForecastStateRefused as error:
+            refuse(str(error))
+            continue
+        if saved is not None and saved["status"] == "no_round":
+            # Checked after the chain: a document the chain refuses keeps its own
+            # reason. Scoring already saved "no round" for this date after its
+            # deadline; that record is final. Refused on every cycle while the
+            # file is here.
+            refuse(NO_ROUND_CONFLICT)
+            continue
         retain_publication(directory, publication)
         retained.add(round_date)
         result["accepted"].append(round_date)
@@ -418,7 +453,8 @@ def run_cycle(directory, source, *, mining_netuid, documents=None, trusted_publi
     work.mkdir(parents=True, exist_ok=True, mode=0o700)
     status = {"schema": STATUS_SCHEMA, "outcome": "completed", "detail": None, "finalized_head": None,
               "accepted": [], "waiting": [], "refused": [], "resolved": [], "pending": [],
-              "missing_documents": [], "retained_rounds": 0, "reads": None}
+              "missing_documents": [], "retained_rounds": 0, "reads": None,
+              "daily_recorded": [], "daily_pending": []}
     lock = os.open(work / "cycle.lock", os.O_RDWR | os.O_CREAT, 0o600)
     try:
         try:
@@ -445,12 +481,24 @@ def run_cycle(directory, source, *, mining_netuid, documents=None, trusted_publi
                     status[name] += accepted[name]
             else:
                 status["detail"] = "no round signer or documents directory is configured; no new round is accepted"
+            def document_for(round_date):
+                publication = load_publication(directory, round_date)
+                try:
+                    return (verify_publication(publication, trusted_public_key=trusted_public_key)
+                            if trusted_public_key else publication["round"])
+                except ForecastRoundRefused as error:
+                    raise ForecastStateRefused(f"forecast state: {error}") from None
+
+            daily = collect_pending(directory, document_dates(directory), make_reader,
+                                    document_for=document_for, expired=shared.expired)
+            status["daily_recorded"], status["daily_pending"] = daily["recorded"], daily["pending"]
+            status["refused"] += daily["refused"]
             resolved = resolve_pending(directory, make_reader, trusted_public_key=trusted_public_key,
                                        expired=shared.expired)
             status["resolved"], status["pending"] = resolved["resolved"], resolved["pending"]
             status["refused"] += resolved["refused"]
             open_blocks = [load_publication(directory, row["round_date"])["round"]["block_number"]
-                           for row in status["pending"]]
+                           for row in status["pending"] + status["daily_pending"]]
             cache.prune(min(open_blocks) if open_blocks else None)
             status["reads"] = {"fetched": shared.fetched, "cached": shared.cached, "kept": cache.count()}
         except ArchiveIncomplete as error:

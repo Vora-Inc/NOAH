@@ -12,7 +12,7 @@ from . import amendment, ema_policy, onboarding
 from .engine import INPUT_SCHEMA, POLICY
 
 MODE = "points-402040-v2"
-_ORDINARY = (onboarding.MODE, onboarding.V6_MODE, onboarding.V2_2_MODE)
+_ORDINARY = (onboarding.MODE, onboarding.V6_MODE, onboarding.V2_2_MODE, onboarding.V2_3_MODE)
 
 
 def source_mode(directory, reference):
@@ -42,7 +42,7 @@ def source_mode(directory, reference):
             expected_policy = onboarding.V6_POLICY if mode == onboarding.V6_MODE else onboarding.POLICY
             onboarding.validate(fixture.get("pointsRules"))
             onboarding.excluded(fixture)
-            if mode == onboarding.V2_2_MODE:
+            if mode in (onboarding.V2_2_MODE, onboarding.V2_3_MODE):
                 pinned = context.get("points_policy")
                 credit = fixture.get(onboarding.SWITCH_FIELD)
                 obligation = fixture.get(onboarding.OBLIGATION_FIELD)
@@ -66,7 +66,56 @@ def source_mode(directory, reference):
                     raise PublicationStatusUnknown(
                         "V2.2 switch day differs from the pinned policy"
                     )
-                expected_policy = onboarding.V2_2_POLICY
+                maintenance = fixture.get(onboarding.MAINTENANCE_FIELD)
+                if mode == onboarding.V2_3_MODE:
+                    try:
+                        onboarding.validate_maintenance_switch(obligation, maintenance)
+                    except ValueError as exc:
+                        raise PublicationStatusUnknown(
+                            "V2.3 maintenance deposit day differs from the pinned policy"
+                        ) from exc
+                    if (
+                        not obligation < maintenance <= manifest["day"]
+                        or maintenance != pinned.get("maintenance_day")
+                        or pinned.get("maintenance_minimum_rao")
+                        != onboarding.V2_3_MAINTENANCE_MINIMUM_RAO
+                        or type(pinned.get("maintenance_minimum_rao")) is not int
+                    ):
+                        raise PublicationStatusUnknown(
+                            "V2.3 maintenance deposit day differs from the pinned policy"
+                        )
+                    try:
+                        live = [row["uid"] for row in fixture["miners"] if row["uid"] is not None]
+                    except (KeyError, TypeError) as exc:
+                        raise PublicationStatusUnknown("V2.3 evidence miners are malformed") from exc
+                    if len(set(live)) != len(live):
+                        raise PublicationStatusUnknown("V2.3 evidence repeats a uid")
+                    try:
+                        onboarding.validate_registration_days(
+                            fixture.get(onboarding.REGISTRATION_FIELD),
+                            live,
+                            int(fixture["evalDay"]),
+                        )
+                    except (KeyError, TypeError, ValueError) as exc:
+                        raise PublicationStatusUnknown(
+                            "V2.3 evidence lacks current registration days"
+                        ) from exc
+                    try:
+                        onboarding.validate_forecast_commits(
+                            fixture.get(onboarding.FORECAST_FIELD),
+                            live,
+                            maintenance,
+                            int(fixture["evalDay"]),
+                        )
+                    except (KeyError, TypeError, ValueError) as exc:
+                        raise PublicationStatusUnknown(
+                            "V2.3 evidence lacks forecast commits"
+                        ) from exc
+                    expected_policy = onboarding.V2_3_POLICY
+                else:
+                    if any(k in fixture for k in (onboarding.MAINTENANCE_FIELD, onboarding.REGISTRATION_FIELD, onboarding.FORECAST_FIELD)):
+                        raise PublicationStatusUnknown("V2.2 evidence contains a later switch day")
+                    expected_policy = onboarding.V2_2_POLICY
             elif mode == onboarding.V6_MODE:
                 pinned = context.get("points_policy")
                 if (
@@ -76,13 +125,16 @@ def source_mode(directory, reference):
                     or fixture[onboarding.SWITCH_FIELD] != pinned.get("noah_credit_switch_day")
                     or onboarding.OBLIGATION_FIELD in fixture
                     or onboarding.PREDECESSOR_FIELD in fixture
+                    or onboarding.MAINTENANCE_FIELD in fixture
+                    or onboarding.REGISTRATION_FIELD in fixture
+                    or onboarding.FORECAST_FIELD in fixture
                 ):
                     raise PublicationStatusUnknown(
                         "NOAH credit switch day differs from the pinned policy"
                     )
-            elif any(k in fixture for k in (onboarding.SWITCH_FIELD, onboarding.OBLIGATION_FIELD, onboarding.PREDECESSOR_FIELD)):
+            elif any(k in fixture for k in (onboarding.SWITCH_FIELD, onboarding.OBLIGATION_FIELD, onboarding.PREDECESSOR_FIELD, onboarding.MAINTENANCE_FIELD, onboarding.REGISTRATION_FIELD, onboarding.FORECAST_FIELD)):
                 raise PublicationStatusUnknown("V2 evidence contains a later switch day")
-        elif any(k in fixture for k in ("pointsRules", "pointsExcludedUids", onboarding.SWITCH_FIELD, onboarding.OBLIGATION_FIELD, onboarding.PREDECESSOR_FIELD)):
+        elif any(k in fixture for k in ("pointsRules", "pointsExcludedUids", onboarding.SWITCH_FIELD, onboarding.OBLIGATION_FIELD, onboarding.PREDECESSOR_FIELD, onboarding.MAINTENANCE_FIELD, onboarding.REGISTRATION_FIELD, onboarding.FORECAST_FIELD)):
             raise PublicationStatusUnknown("old mode contains new scoring rules")
         if (
             fixture.get("schema") != expected_schema
@@ -187,7 +239,7 @@ def _check_calculation_mode(adapter, reference, *, refresh=None, accounting=Fals
     mode = getattr(adapter, "scoring_mode", MODE if policy is not None else "legacy")
     selected, context, manifest = source_mode(adapter._submitted_record_dir, reference)
     expected = getattr(policy, "manifest", None)
-    if mode in (onboarding.V6_MODE, onboarding.V2_2_MODE) and policy is not None:
+    if mode in (onboarding.V6_MODE, onboarding.V2_2_MODE, onboarding.V2_3_MODE) and policy is not None:
         expected = policy.manifest_for_day(manifest["day"])
         mode = expected["scoring_mode"]
         if selected == mode == onboarding.MODE and not accounting:
@@ -223,6 +275,9 @@ def _check_calculation_mode(adapter, reference, *, refresh=None, accounting=Fals
                         onboarding.SWITCH_FIELD,
                         onboarding.OBLIGATION_FIELD,
                         onboarding.PREDECESSOR_FIELD,
+                        onboarding.MAINTENANCE_FIELD,
+                        onboarding.REGISTRATION_FIELD,
+                        onboarding.FORECAST_FIELD,
                     )
                 }
                 if selected in (amendment.MODE, ema_policy.MODE, *_ORDINARY):

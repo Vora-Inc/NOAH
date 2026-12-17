@@ -430,4 +430,323 @@ def test_live_source_issues_only_reads_and_an_undecodable_baseline_voids_the_rou
     assert reader.stats()["retries"] == 1
     public = {name for name in dir(SubstrateArchiveSource) if not name.startswith("_")}
     assert public == {"genesis_hash", "finalized_head", "block_ref", "block_calls", "emission_sample",
-                      "baseline_snapshot"}
+                      "baseline_snapshot", "reopen"}
+
+
+# ------------------------------------------- a stalled or closed session ------
+
+from noah.reports.forecast_archive import ArchiveSessionLost  # noqa: E402
+
+
+class LossyChain(f.MemoryChain):
+    """The in-memory source whose session can time out; ``reopen`` replaces it."""
+
+    def __init__(self, head):
+        super().__init__(head)
+        self.lost = {}          # (method, block) -> remaining losses, or "always"
+        self.reopened = 0
+
+    def reopen(self):
+        self.reopened += 1
+
+    def _touch(self, method, number):
+        left = self.lost.get((method, number))
+        if left == "always" or left:
+            self.log.append((method, number))
+            if left != "always":
+                self.lost[(method, number)] = left - 1
+            raise ArchiveSessionLost(method)
+        super()._touch(method, number)
+
+
+def lossy(head=1_000):
+    chain = LossyChain(head)
+    chain.add(f.call(A, b"x" * 32, 999))
+    return chain
+
+
+def asked(chain, method="block_calls"):
+    return [row for row in chain.log if row[0] == method]
+
+
+def test_a_timed_out_session_is_reopened_and_the_read_returns_data():
+    chain = lossy()
+    chain.lost[("block_calls", 999)] = 1
+    reader = ArchiveReader(chain)
+    assert len(reader.block_calls(999)) == 1
+    assert chain.reopened == 1 and len(asked(chain)) == 2 and reader.stats()["retries"] == 1
+
+
+def test_a_session_lost_on_every_attempt_is_incomplete_after_the_retries():
+    chain = lossy()
+    chain.lost[("block_calls", 999)] = "always"
+    reader = ArchiveReader(chain, retries=2)
+    with pytest.raises(ArchiveIncomplete, match="unavailable after retries .ArchiveSessionLost"):
+        reader.block_calls(999)
+    assert chain.reopened == 2 and len(asked(chain)) == 3 and reader.stats()["retries"] == 2
+
+
+def test_a_malformed_read_is_not_retried_or_reopened():
+    chain = lossy()
+    chain.missing.add(("block_calls", 999))
+    reader = ArchiveReader(chain)
+    with pytest.raises(ArchiveIncomplete, match="block_calls failed .KeyError"):
+        reader.block_calls(999)
+    assert chain.reopened == 0 and len(asked(chain)) == 1
+
+
+def test_reopening_never_reaches_past_the_request_budget():
+    chain = lossy()
+    chain.lost[("block_calls", 999)] = "always"
+    reader = ArchiveReader(chain, request_budget=3, retries=5)   # one request goes to the finalized head
+    with pytest.raises(ArchiveIncomplete, match="request budget exhausted"):
+        reader.block_calls(999)
+    assert len(asked(chain)) == 2 and chain.reopened == 1 and reader.requests == 3
+
+
+def test_a_failed_reopen_is_incomplete():
+    chain = lossy()
+    chain.lost[("block_calls", 999)] = 1
+
+    def broken():
+        raise OSError("refused")
+
+    chain.reopen = broken
+    with pytest.raises(ArchiveIncomplete, match="could not be reopened .OSError"):
+        ArchiveReader(chain).block_calls(999)
+
+
+class StallingNode(FakeNode):
+    """The bounded SDK's behaviour: a request deadline closes the session, and a
+    closed session refuses every later request."""
+
+    def __init__(self, stall=()):
+        super().__init__()
+        self.stall = set(stall)
+        self._report_closed = False
+
+    def rpc_request(self, method, params):
+        from noah.reports.backing.sdk_client import ReportRpcTimeout
+        from noah.reports.common import ReportError
+        if self._report_closed:
+            raise ReportError("report SDK connection is closed; reconcile before retrying")
+        if method in self.stall:
+            self._report_closed = True
+            raise ReportRpcTimeout("report SDK request deadline exceeded")
+        return super().rpc_request(method, params)
+
+    def get_metadata_storage_function(self, pallet, name, block_hash=None):
+        from noah.reports.backing.sdk_client import ReportRpcTimeout
+        if "metadata" in self.stall:
+            self._report_closed = True
+            raise ReportRpcTimeout("report SDK request deadline exceeded")
+        raise AttributeError(name)
+
+
+def test_the_live_source_reopens_after_a_stalled_rpc_and_reads_on_the_new_session():
+    from noah.reports.forecast_archive import SubstrateArchiveSource
+
+    sessions = []
+
+    def reopen():
+        sessions.append(StallingNode())
+        return sessions[-1]
+
+    first = StallingNode(stall={"chain_getBlockHash"})
+    source = SubstrateArchiveSource(first, mining_netuid=82, reopen=reopen)
+    reader = ArchiveReader(source)
+    assert reader.emission_sample(150_000) == {1: (70, 0), 2: (30, 5), 9: (0, 1)}
+    assert len(sessions) == 1 and first._report_closed and "chain_getBlockHash" in sessions[0].methods
+    # Later reads use the new session; without the fix each failed at once on the dead one.
+    assert reader.emission_sample(150_001) == {1: (70, 0), 2: (30, 5), 9: (0, 1)}
+    assert len(sessions) == 1 and reader.stats()["retries"] == 1
+
+
+def test_a_timeout_a_decoder_relabels_as_unreadable_is_still_a_lost_session():
+    """sdk_layout turns ValueError (ReportRpcTimeout is one) into "metadata is
+    unreadable"; once the session has closed that is a lost session, retried
+    once on a new session, which then reports its own (genuine) refusal."""
+    from noah.reports.forecast_archive import SubstrateArchiveSource
+
+    sessions = []
+
+    def reopen():
+        sessions.append(StallingNode())
+        return sessions[-1]
+
+    source = SubstrateArchiveSource(StallingNode(stall={"metadata"}), mining_netuid=82, reopen=reopen)
+    with pytest.raises(ArchiveIncomplete, match="metadata is unreadable .AttributeError"):
+        ArchiveReader(source).baseline_snapshot(100_000)
+    assert len(sessions) == 1
+
+
+def test_a_live_source_without_a_reopen_stops_at_the_lost_session():
+    from noah.reports.forecast_archive import SubstrateArchiveSource
+
+    source = SubstrateArchiveSource(StallingNode(stall={"chain_getBlockHash"}), mining_netuid=82)
+    with pytest.raises(ArchiveIncomplete, match="cannot be reopened"):
+        ArchiveReader(source).emission_sample(150_000)
+
+
+def test_the_cycle_cache_passes_reopen_to_the_live_source():
+    from noah.reports.forecast_cycle import CachedSource
+
+    chain = lossy()
+    CachedSource(chain, None).reopen()
+    CachedSource(f.MemoryChain(1), None).reopen()      # a source without reopen: nothing to do
+    assert chain.reopened == 1
+
+
+# ------------------------------------------- a dropped websocket ------
+
+import json  # noqa: E402
+import sys  # noqa: E402
+import types  # noqa: E402
+
+
+@pytest.fixture
+def fake_websocket(monkeypatch):
+    """A stand-in for websocket-client's exception classes; no socket."""
+    module = types.ModuleType("websocket")
+
+    class WebSocketException(Exception):
+        pass
+
+    class WebSocketConnectionClosedException(WebSocketException):
+        pass
+
+    module.WebSocketException = WebSocketException
+    module.WebSocketConnectionClosedException = WebSocketConnectionClosedException
+    monkeypatch.setitem(sys.modules, "websocket", module)
+    return module
+
+
+class Socket:
+    connected = True
+
+
+class DroppingNode(FakeNode):
+    """substrate-interface with ``auto_reconnect=False``: once the connection
+    drops, every later request on this session fails the same way."""
+
+    def __init__(self, drop=None, on=("chain_getBlockHash",)):
+        super().__init__()
+        self.websocket = Socket()
+        self.drop, self.on = drop, set(on)
+        self.dead = None
+        self.tried = []
+
+    def _raise(self, kind):
+        if kind == "closed":
+            raise sys.modules["websocket"].WebSocketConnectionClosedException("Connection to remote host was lost.")
+        if kind == "reset":
+            raise ConnectionResetError(54, "Connection reset by peer")
+        if kind == "pipe":
+            raise BrokenPipeError(32, "Broken pipe")
+        if kind == "close_frame":
+            self.websocket.connected = False
+        raise json.JSONDecodeError("Expecting value", "", 0)   # also "malformed": connected stays True
+
+    def rpc_request(self, method, params):
+        self.tried.append(method)
+        if self.dead:
+            self._raise(self.dead)
+        if self.drop and method in self.on:
+            kind, self.drop = self.drop, None
+            if kind != "malformed":
+                self.dead = "pipe" if kind == "reset" else kind
+            self._raise(kind)
+        return super().rpc_request(method, params)
+
+
+def live(first, *, again=None):
+    """A live source over ``first``; each reopen gives a new node from ``again``."""
+    from noah.reports.forecast_archive import SubstrateArchiveSource
+    sessions = []
+
+    def reopen():
+        sessions.append(again() if again else DroppingNode())
+        return sessions[-1]
+
+    return SubstrateArchiveSource(first, mining_netuid=82, reopen=reopen), sessions
+
+
+def clean_reads():
+    from noah.reports.forecast_archive import SubstrateArchiveSource
+    reader = ArchiveReader(SubstrateArchiveSource(FakeNode(), mining_netuid=82))
+    return reader.finalized_head(), reader.emission_sample(150_000)
+
+
+@pytest.mark.parametrize("kind", ["closed", "reset", "pipe", "close_frame"])
+def test_a_dropped_websocket_is_reopened_and_the_read_matches_a_clean_read(fake_websocket, kind):
+    first = DroppingNode(drop=kind)
+    source, sessions = live(first)
+    reader = ArchiveReader(source)
+    assert (reader.finalized_head(), reader.emission_sample(150_000)) == clean_reads()
+    assert len(sessions) == 1 and "chain_getBlockHash" in sessions[0].methods
+    assert reader.stats()["retries"] == 1
+    # Later reads use the new session, not the dead one.
+    before = len(first.methods)
+    assert reader.emission_sample(150_001) == clean_reads()[1]
+    assert len(first.methods) == before and len(sessions) == 1
+
+
+def test_a_malformed_reply_on_a_connected_socket_is_not_retried(fake_websocket):
+    first = DroppingNode(drop="malformed")
+    source, sessions = live(first)
+    reader = ArchiveReader(source)
+    with pytest.raises(ArchiveIncomplete, match="emission_sample failed .JSONDecodeError"):
+        reader.emission_sample(150_000)
+    assert sessions == [] and first.tried.count("chain_getBlockHash") == 1
+    assert first.websocket.connected is True and reader.stats()["retries"] == 0
+
+
+def test_a_drop_on_every_attempt_is_incomplete_after_the_retries(fake_websocket):
+    from noah.reports.forecast_archive import DEFAULT_RETRIES
+    first = DroppingNode(drop="closed")
+    source, sessions = live(first, again=lambda: DroppingNode(drop="closed"))
+    reader = ArchiveReader(source)
+    with pytest.raises(ArchiveIncomplete, match="unavailable after retries .ArchiveSessionLost"):
+        reader.emission_sample(150_000)
+    # One attempt per session: the first plus one after each of the retries' reopens.
+    assert len(sessions) == DEFAULT_RETRIES and reader.stats()["retries"] == DEFAULT_RETRIES
+    assert [node.tried.count("chain_getBlockHash") for node in [first, *sessions]] == [1] * (DEFAULT_RETRIES + 1)
+
+
+@pytest.mark.parametrize("kind", ["closed", "reset", "close_frame"])
+def test_without_a_reopen_a_drop_stops_cleanly(fake_websocket, kind):
+    """The miner's tool builds the live source without ``reopen``."""
+    from noah.reports.forecast_archive import SubstrateArchiveSource
+    source = SubstrateArchiveSource(DroppingNode(drop=kind), mining_netuid=82)
+    with pytest.raises(ArchiveIncomplete, match="cannot be reopened"):
+        ArchiveReader(source).emission_sample(150_000)
+
+
+def test_without_the_websocket_client_the_other_drop_checks_still_apply(monkeypatch):
+    import ast
+    from pathlib import Path
+    from noah.reports import forecast_archive
+    from noah.reports.forecast_archive import SubstrateArchiveSource
+    monkeypatch.setitem(sys.modules, "websocket", None)        # importing it raises ImportError
+
+    class Closed(Exception):                                    # what a websocket error would be
+        pass
+
+    node = DroppingNode()
+    source = SubstrateArchiveSource(node, mining_netuid=82)
+    assert source._session_lost(ConnectionResetError()) and source._session_lost(BrokenPipeError())
+    assert not source._session_lost(Closed()) and not source._session_lost(ValueError())
+    node.websocket.connected = False
+    assert source._session_lost(Closed()) and source._session_lost(ValueError())
+
+    for kind in ("reset", "close_frame"):
+        source, sessions = live(DroppingNode(drop=kind))
+        reader = ArchiveReader(source)
+        assert (reader.finalized_head(), reader.emission_sample(150_000)) == clean_reads()
+        assert len(sessions) == 1
+    # The module itself imports nothing outside the standard library at load time.
+    tree = ast.parse(Path(forecast_archive.__file__).read_text())
+    top = {alias.name.split(".")[0] for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))
+           for alias in node.names} | {node.module for node in tree.body
+                                       if isinstance(node, ast.ImportFrom) and node.module}
+    assert top <= {"__future__", "annotations", "functools", "re"}

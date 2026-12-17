@@ -21,6 +21,22 @@ def maturity(qualified):
     return 0 if qualified == 0 else Q // 10 + 9 * Q * min(qualified - 1, 29) // 290
 
 
+def ordinary_maturity(qualified):
+    """The ordinary onboarding maturity curve: 1% at registration, 100% at 90 qualified days."""
+    return Q // 100 + 99 * Q * min(max(qualified - 1, 0), 89) ** 2 // (100 * 89**2)
+
+
+def cut_qualified(maturity_before):
+    """Policy /8 missed day: the qualified-day count whose maturity is at most 80% of
+    ``maturity_before``, the most such days (rounded down along the curve). 0 when even
+    the curve's floor is above that."""
+    target = maturity_before * 8 // 10
+    for qualified in range(90, -1, -1):
+        if ordinary_maturity(qualified) <= target:
+            return qualified
+    return 0
+
+
 @dataclass(frozen=True)
 class State:
     earned: int = 0
@@ -43,9 +59,27 @@ class State:
 V6_BONUS_CURVE = (160, 80)  # 0 at 50%, 40 at 75%
 V2_2_BONUS_CURVE = (800, 80)  # 0 at 10%, 40 at 15%
 ORDINARY_BONUS_CURVES = {5000: V6_BONUS_CURVE, 1000: V2_2_BONUS_CURVE}
+# Maintenance deposit (policy /8): a deposit worth at least 1 NOAH keeps the
+# streak once lifetime contributions reach 10% of lifetime earnings.
+MAINTENANCE_MINIMUM_RAO = R
 
 
-def settle(start, earned, deposit, *, rules=None, obligation_bps=5000):
+def daily_deposit_met(start, due, deposit, covered):
+    """Policy /8 daily deposit part: a real deposit made that day.
+
+    Nothing due: at least ``MAINTENANCE_MINIMUM_RAO``. A catch-up day: the full
+    obligation. Otherwise the existing V2.3 streak test (the full obligation, or
+    the maintenance deposit at the 10% line). Prepaid balance never counts.
+    """
+    if due == 0:
+        return deposit >= MAINTENANCE_MINIMUM_RAO
+    if start.balance < 0:
+        return deposit >= due
+    return covered
+
+
+def settle(start, earned, deposit, *, rules=None, obligation_bps=5000, maintenance_old_noah=None,
+           daily_requirement=None):
     """One complete UTC day. earned is yesterday's eligible earned NOAH.
 
     Same-day native and accepted foreign credits are summed once as deposit.
@@ -56,6 +90,20 @@ def settle(start, earned, deposit, *, rules=None, obligation_bps=5000):
     contribution curve has its own fixed constants per day kind (see
     ``ORDINARY_BONUS_CURVES``): v6 days are 0 at 50% and 40 points at 75%; V2.2
     days are 0 at 10% and 40 points at 15%. The default keeps every earlier mode.
+
+    ``maintenance_old_noah`` is None except on maintenance deposit days. There it
+    is the SN82 NOAH deposited before the NOAH credit switch. It never changes
+    scores, bonus, balance or the stored totals; it only lets a deposit of at
+    least ``MAINTENANCE_MINIMUM_RAO`` extend the streak once end-of-day
+    contributions plus that NOAH reach 10% of lifetime earnings. A catch-up day
+    still needs the full obligation.
+
+    ``daily_requirement`` is None except on policy /8 requirement days (each day
+    from the maintenance day on, after the current registration day). There it is
+    whether the forecast part is met: an on-time commit, or no usable round. The
+    deposit part is ``daily_deposit_met``. A day missing either part, and every
+    debt day, moves the seat back along the maturity curve to at most 80% of its
+    maturity before the day (``cut_qualified``) and is scored at that maturity.
     """
     if rules is not None:
         from .onboarding import validate
@@ -65,6 +113,12 @@ def settle(start, earned, deposit, *, rules=None, obligation_bps=5000):
     natural(deposit, "deposit")
     if type(obligation_bps) is not int or obligation_bps not in (1000, 5000):
         raise ValueError("obligation basis points must be 1000 or 5000")
+    if maintenance_old_noah is not None:
+        natural(maintenance_old_noah, "pre-switch NOAH")
+    if daily_requirement is not None and (
+        type(daily_requirement) is not bool or rules is None or maintenance_old_noah is None
+    ):
+        raise ValueError("daily requirement needs a maintenance deposit day under ordinary rules")
     due = earned * obligation_bps // 10000
     total_earned = start.earned + earned
     total_deposits = start.contributed + deposit
@@ -72,6 +126,11 @@ def settle(start, earned, deposit, *, rules=None, obligation_bps=5000):
     common = dict(earned=total_earned, contributed=total_deposits, balance=balance)
     if balance < 0:
         missed = start.missed + 1
+        cut = {}
+        if daily_requirement is not None:
+            # A debt day is also a missed day. Its points are unchanged.
+            qualified = cut_qualified(start.maturity)
+            cut = dict(qualified=qualified, maturity=ordinary_maturity(qualified))
         return replace(
             start,
             **common,
@@ -80,15 +139,23 @@ def settle(start, earned, deposit, *, rules=None, obligation_bps=5000):
             points=start.last_compliant // 2 if missed == 1 else 0,
             contribution=0,
             consistency=0,
+            **cut,
         )
     # Clearing the first genuine obligation is the starter-to-ordinary bridge.
     # No new emissions may be due after starter weight has already stopped.
     first_catchup = start.qualified == 0 and start.balance < 0 and balance >= 0 and total_earned > 0
     qualified = start.qualified + int(due > 0 or first_catchup)
+    covered = due > 0 and deposit >= due
+    if maintenance_old_noah is not None and due > 0 and not covered:
+        covered = (
+            total_earned > 0
+            and 10 * (total_deposits + maintenance_old_noah) >= total_earned
+            and deposit >= MAINTENANCE_MINIMUM_RAO
+        )
     streak = (
         int(due > 0 and deposit >= due)
         if start.balance < 0
-        else (start.streak + 1 if due > 0 and deposit >= due else 0 if due > 0 else start.streak)
+        else (start.streak + 1 if covered else 0 if due > 0 else start.streak)
     )
     bonus = (
         min(20 * Q, max(0, 80 * Q * total_deposits // total_earned - 40 * Q)) if total_earned else 0
@@ -100,7 +167,11 @@ def settle(start, earned, deposit, *, rules=None, obligation_bps=5000):
             if total_earned
             else 0
         )
-        factor = Q // 100 + 99 * Q * min(max(qualified - 1, 0), 89) ** 2 // (100 * 89**2)
+        if daily_requirement is not None and not (
+            daily_requirement and daily_deposit_met(start, due, deposit, covered)
+        ):
+            qualified = cut_qualified(start.maturity)
+        factor = ordinary_maturity(qualified)
         baseline = 20 * Q
     else:
         factor, baseline = maturity(qualified), 40 * Q

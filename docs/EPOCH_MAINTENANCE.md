@@ -1,6 +1,8 @@
 # Daily scoring and epoch publication
 
 > Mainnet uses V2.2 (`points-204040-v2-2`, policy/7) from December 8, 2026 at 00:00 UTC (scoring day 1359). The current deposit obligation is 10% of the previous UTC day's eligible earnings, and the contribution bonus is 0 at a 10% lifetime ratio and 40 at 15%. Scoring days before 1359 keep the V2.1 (`points-204040-v6`, policy/6) 50% obligation and the bonus of 0 at 50% and 40 at 75%, from November 24, 2026 at 00:00 UTC (scoring day 1345). V2 (`points-204040-v5`, policy/5) remains the policy for its earlier results.
+>
+> V2.3 (`points-204040-v2-3`, policy/8) is held: it has no effective day yet and is not active on Mainnet. V2.2 remains the live mode. V2.3 adds the [Maintenance Deposit](ORDINARY_SCORING.md#maintenance-deposit), starts a newly registered seat's history on its registration day, and adds a [daily requirement](ORDINARY_SCORING.md#daily-requirement): a forecast commit and a Maintenance Deposit every day. Forecast scoring itself is already on under V2.2 and does not wait for V2.3; see [Forecast scoring](FORECAST_SCORING.md).
 
 Under ordinary V2, V2.1 and V2.2 scoring, daily calculations produce ordinary
 weights without a starter allocation. Epoch collection gathers finalized history;
@@ -30,6 +32,17 @@ Preserve publication intents and receipts across restarts. Resolve an uncertain
 submission before sending again. See [publication recovery](runbooks/publication-status-unknown.md).
 [Legacy epoch maintenance](LEGACY_EPOCH_MAINTENANCE.md) describes older modes,
 including their separate starter guard; do not run it as a V5 requirement.
+
+## V2.3 day reads (held)
+
+V2.3 is held and not active. If it is switched on, a day from its effective day is scored only after its forecast commit record exists.
+
+- A day with an accepted round document waits until the forecast cycle records that round's on-time commits. An incomplete chain read is retried. It is never recorded as "no commit".
+- A day with no accepted round document waits until the finalized chain reaches 00:00 UTC two days after the day began. It is then saved once as "no round", and that record is final.
+- A round document that arrives for a date saved as "no round" is refused, and the monitor reports it.
+- A live seat with no registration block refuses the day.
+
+Epoch republication still does not recompute a day.
 
 ## Ordinary maintenance after a registration replacement
 

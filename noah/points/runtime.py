@@ -19,7 +19,8 @@ from .migration import validate
 from .mode import MODE, source_mode
 from .valuation import credit
 
-MODES = (MODE, amendment.MODE, ema_policy.MODE, onboarding.MODE, onboarding.V6_MODE, onboarding.V2_2_MODE)
+MODES = (MODE, amendment.MODE, ema_policy.MODE, onboarding.MODE, onboarding.V6_MODE, onboarding.V2_2_MODE,
+         onboarding.V2_3_MODE)
 
 PROFILE = "mainnet-production-points-402040-v1"
 
@@ -39,7 +40,9 @@ def validate_configuration(settings):
     except ValueError as exc:
         raise SettingsError("scoring mode requires a readable parameter profile") from exc
     expected = (
-        onboarding.V2_2_PROFILE
+        onboarding.V2_3_PROFILE
+        if mode == onboarding.V2_3_MODE
+        else onboarding.V2_2_PROFILE
         if mode == onboarding.V2_2_MODE
         else onboarding.V6_PROFILE
         if mode == onboarding.V6_MODE
@@ -48,7 +51,8 @@ def validate_configuration(settings):
         else PROFILE
     )
     if (mode in MODES and profile != expected) or (
-        mode == "legacy" and profile in (PROFILE, onboarding.PROFILE, onboarding.V6_PROFILE, onboarding.V2_2_PROFILE)
+        mode == "legacy" and profile in (PROFILE, onboarding.PROFILE, onboarding.V6_PROFILE, onboarding.V2_2_PROFILE,
+                                         onboarding.V2_3_PROFILE)
     ):
         raise SettingsError("scoring mode and parameter profile differ")
     return mode
@@ -68,7 +72,9 @@ def configure(adapter, settings, *, persist=True, amendment_transition=False):
         from ..scoring.parameters import load_parameters
 
         if load_parameters().profile_version != (
-            onboarding.V2_2_PROFILE
+            onboarding.V2_3_PROFILE
+            if onboarding.v2_3_enabled(adapter)
+            else onboarding.V2_2_PROFILE
             if onboarding.v2_2_enabled(adapter)
             else onboarding.V6_PROFILE
             if onboarding.v6_enabled(adapter)
@@ -88,7 +94,18 @@ def configure(adapter, settings, *, persist=True, amendment_transition=False):
         if not adapter._submitted_record_dir:
             raise ValueError("durable calculation evidence required")
         document = json.loads(Path(path).read_text())
-        if onboarding.v2_2_enabled(adapter):
+        if onboarding.v2_3_enabled(adapter):
+            parts = onboarding.v2_3_components(document)
+            expected_sha = onboarding.manifest(
+                ema_policy.manifest(parts["pricing"], adapter.netuid),
+                mode=onboarding.V2_3_MODE,
+                switch_day=parts["noah_credit_switch_day"],
+                obligation_switch_day=parts["obligation_switch_day"],
+                predecessor_mode=parts["v2_2"].get("predecessor_mode"),
+                zero_predecessor_reference=parts["v2_2"].get("zero_predecessor_reference"),
+                maintenance_day=document["switch_day"],
+            )["sha256"]
+        elif onboarding.v2_2_enabled(adapter):
             parts = onboarding.v2_2_components(document)
             expected_sha = onboarding.manifest(
                 ema_policy.manifest(parts["pricing"], adapter.netuid),
@@ -122,6 +139,9 @@ def configure(adapter, settings, *, persist=True, amendment_transition=False):
         floor = chain.starter_epoch_info(head)["WeightsVersionKey"]
         keys = [key]
         closed = (chain.block_timestamp(head) - adapter.day_anchor_ts) // 86400 - 1
+        if policy.v2_3 and closed <= policy.maintenance_day:
+            prior = policy.v2_2_manifest
+            keys.append(version_key_for(prior["policy"] + "/" + prior["sha256"]))
         if policy.v2_2 and closed <= policy.obligation_switch_day:
             prior = policy.predecessor_manifest if policy.direct_v2_2 else policy.v6_manifest
             keys.append(version_key_for(prior["policy"] + "/" + prior["sha256"]))
@@ -195,7 +215,19 @@ class RuntimePolicy:
         self.switch_day = None
         self.v6_predecessor_bytes = None
         supplied_document = document
-        self.v2_2 = onboarding.v2_2_enabled(adapter)
+        self.v2_3 = onboarding.v2_3_enabled(adapter)
+        self.maintenance_day = None
+        self.v2_3_predecessor_bytes = None
+        self.v2_2_manifest = None
+        if self.v2_3:
+            # V2.3 wraps the exact installed V2.2 document; everything below the
+            # maintenance deposit day is the V2.2 lineage unchanged.
+            parts = onboarding.v2_3_components(document)
+            self.maintenance_day = document["switch_day"]
+            self.v2_3_predecessor_bytes = document["predecessor_json"].encode("utf-8")
+            document = parts["v2_2"]
+        self.v2_2_document = document
+        self.v2_2 = onboarding.v2_2_enabled(adapter) or self.v2_3
         self.obligation_switch_day = None
         self.v2_2_predecessor_bytes = None
         self.v6_manifest = None
@@ -416,7 +448,24 @@ class RuntimePolicy:
                 root, "points-policy-predecessor.json", required=True
             ) != old_envelope["predecessor_json"].encode("utf-8"):
                 raise ValueError("retained predecessor bytes differ")
-            if self.v2_2 and current is not None:
+            if self.v2_3 and current is not None:
+                if current == self.v2_3_predecessor_bytes:
+                    onboarding.check_v2_3_transition(adapter, supplied_document)
+                elif current != self.document_bytes:
+                    raise ValueError("existing points policy differs; explicit migration required")
+                elif (
+                    state_files.read_file(root, "points-policy-v2-2-predecessor.json")
+                    != self.v2_3_predecessor_bytes
+                ):
+                    raise ValueError("retained V2.2 predecessor is missing or changed")
+                if self.direct_v2_2 and state_files.read_file(root, "points-policy-v6-predecessor.json") is not None:
+                    raise ValueError("direct V2.2 cannot retain a V2.1 predecessor archive")
+                if (
+                    state_files.read_file(root, "points-policy-v5-predecessor.json")
+                    != self.v6_predecessor_bytes
+                ):
+                    raise ValueError("retained V2 predecessor is missing or changed")
+            elif self.v2_2 and current is not None:
                 if self.direct_v2_2 and state_files.read_file(root, "points-policy-v6-predecessor.json") is not None:
                     raise ValueError("direct V2.2 cannot retain a V2.1 predecessor archive")
                 if current == self.v2_2_predecessor_bytes:
@@ -451,17 +500,28 @@ class RuntimePolicy:
                 switch_day=self.switch_day,
                 obligation_switch_day=self.obligation_switch_day,
                 predecessor_mode=onboarding.MODE if self.direct_v2_2 else None,
-                zero_predecessor_reference=supplied_document.get("zero_predecessor_reference"),
+                zero_predecessor_reference=self.v2_2_document.get("zero_predecessor_reference"),
             )
+            if self.v2_3:
+                self.v2_2_manifest = self.manifest
+                self.manifest = onboarding.manifest(
+                    pricing_manifest,
+                    mode=onboarding.V2_3_MODE,
+                    switch_day=self.switch_day,
+                    obligation_switch_day=self.obligation_switch_day,
+                    predecessor_mode=onboarding.MODE if self.direct_v2_2 else None,
+                    zero_predecessor_reference=self.v2_2_document.get("zero_predecessor_reference"),
+                    maintenance_day=self.maintenance_day,
+                )
         elif self.v6:
             self.manifest = onboarding.manifest(
                 pricing_manifest, mode=onboarding.V6_MODE, switch_day=self.switch_day
             )
         elif self.no_pool:
             self.manifest = onboarding.manifest(self.manifest)
-        if self.v2_2 and "zero_predecessor_reference" in supplied_document:
+        if self.v2_2 and "zero_predecessor_reference" in self.v2_2_document:
             from .zero_predecessor import verify_retained
-            verify_retained(root, supplied_document)
+            verify_retained(root, self.v2_2_document)
         self.transition_preview = amendment_transition
         self.collector = Collector(chain, root / "points-prices", adapter.netuid)
         if self.amended:
@@ -477,8 +537,10 @@ class RuntimePolicy:
 
     def manifest_for_day(self, day):
         if self.v2_2:
-            if day >= self.obligation_switch_day:
+            if self.v2_3 and day >= self.maintenance_day:
                 return self.manifest
+            if day >= self.obligation_switch_day:
+                return self.v2_2_manifest if self.v2_3 else self.manifest
             if day >= self.switch_day:
                 return self.v6_manifest
             return self.predecessor_manifest
@@ -502,7 +564,17 @@ class RuntimePolicy:
             raise ValueError("transition preview cannot install a policy")
         with state_files.directory(self.scores_root, create=True) as scores:
             replacing_predecessor = False
-            if self.v2_2 and self.v2_2_predecessor_bytes is not None:
+            if self.v2_3 and self.v2_3_predecessor_bytes is not None:
+                archive = "points-policy-v2-2-predecessor.json"
+                retained = state_files.read(scores, archive)
+                if retained is not None and retained != self.v2_3_predecessor_bytes:
+                    raise ValueError("retained V2.2 predecessor differs")
+                if retained is None:
+                    state_files.write(scores, archive, self.v2_3_predecessor_bytes)
+                replacing_predecessor = (
+                    state_files.read(scores, "points-policy.json") == self.v2_3_predecessor_bytes
+                )
+            elif self.v2_2 and self.v2_2_predecessor_bytes is not None:
                 # Archive only the real predecessor; a direct transition has no V2.1 history.
                 archive = "points-policy-v5-predecessor.json" if self.direct_v2_2 else "points-policy-v6-predecessor.json"
                 retained = state_files.read(scores, archive)
@@ -526,6 +598,13 @@ class RuntimePolicy:
             state_files.write(scores, "points-policy.json", self.document_bytes, replace=replacing_predecessor)
 
     def check_snapshot(self, adapter, fixture, hotkeys):
+        if getattr(self, "v2_3", False) and int(fixture["evalDay"]) >= self.maintenance_day:
+            try:
+                onboarding.require_v2_2_daily_confirmation(
+                    adapter, json.loads(self.document_bytes), self.scores_root
+                )
+            except ValueError as exc:
+                raise Refusal("V2.3 requires the confirmed last V2.2 daily") from exc
         if int(fixture["evalDay"]) <= self.migration["cutoff_day"]:
             raise Refusal("points scoring begins after the pinned legacy cutoff day")
         # Bind by identity, not UID. A newly occupied UID cannot inherit maturity.
@@ -587,6 +666,9 @@ class RuntimePolicy:
             prefix.pop("pointsPricing", None)
             prefix.pop("pointsPricingBoundary", None)
             prefix.pop(onboarding.SWITCH_FIELD, None)
+            prefix.pop(onboarding.MAINTENANCE_FIELD, None)
+            prefix.pop(onboarding.REGISTRATION_FIELD, None)
+            prefix.pop(onboarding.FORECAST_FIELD, None)
             state = evaluate(prefix)["miners"][0]["state"]
             state["balance"] = str(saved["legacy_coverage_rao"] - saved["legacy_debt_rao"])
             if state != {k: str(v) for k, v in saved["state"].items()}:
