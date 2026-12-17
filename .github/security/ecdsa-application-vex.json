@@ -92,11 +92,11 @@
     },
     "docs/EPOCH_MAINTENANCE.md": {
       "mode": "100644",
-      "sha256": "2af3d1619ba176c818a18d261590b5a3156c979920510364870a73053f36e081"
+      "sha256": "61d74bfb2e5b3fe9a5969cc0fe7c6824247dcbdcf101b00a6cb978e645607004"
     },
     "docs/FORECAST_SCORING.md": {
       "mode": "100644",
-      "sha256": "13fd5fda5e8a5035688a5f18dd7ffcad828f29c85b8ece554e74f85d62c44088"
+      "sha256": "1cfced18955db769ca3c98b57921eba7121be50b51cc3f33ccb7dd3ce4b64f62"
     },
     "docs/GLOSSARY.md": {
       "mode": "100644",
@@ -868,7 +868,11 @@
     },
     "noah/core/forecast_cycle_runtime.py": {
       "mode": "100644",
-      "sha256": "0771308f00f2435cc0ed09bf19b24d42e25824b3eaf9ee173f0266f7e2e48be6"
+      "sha256": "2ee8ebfccb07c32d943eb11c521f83169bdbaa484bab6370fca47b1111d864af"
+    },
+    "noah/core/forecast_dispatcher.py": {
+      "mode": "100644",
+      "sha256": "acf491301e5010c4f862873572cfc691c44fa592bdee2c5603268d9e7017b67b"
     },
     "noah/core/forecast_round_publisher.py": {
       "mode": "100644",
@@ -888,7 +892,7 @@
     },
     "noah/core/loop.py": {
       "mode": "100644",
-      "sha256": "7803a4504206d14f52f00bc0de2a600339900781c49f906fb48d183d414a0d3d"
+      "sha256": "6b4c9f146f3c0ac9b6864dd6c3a4c973f695e72ffabeba5e9cd19d7cab6b4751"
     },
     "noah/core/mainnet.py": {
       "mode": "100644",
@@ -952,7 +956,7 @@
     },
     "noah/core/report_runtime.py": {
       "mode": "100644",
-      "sha256": "a9698ad610ecbe9e107deab8bfa2c280ce79101ac4ed29aae9d0c688d3ebd05d"
+      "sha256": "ec26d410350d67b1fb655c28896d2f426efa20714d55ff5f66002ef97c29aeb3"
     },
     "noah/core/report_source_handoff.py": {
       "mode": "100644",
@@ -1100,7 +1104,11 @@
     },
     "noah/core/tests/test_forecast_cycle_runtime.py": {
       "mode": "100644",
-      "sha256": "6e17d9e39bec9fcc657830a82a1433ffd7d13254e7e2fcaa94cf300dadc2cc6b"
+      "sha256": "8ade767fe07ec0d208fc9b0c1227e6f27a8122b6010c3610d7a82f17c4ab32f8"
+    },
+    "noah/core/tests/test_forecast_dispatcher.py": {
+      "mode": "100644",
+      "sha256": "4353e94813059fd3101675205bb1e731624b890818df3b017f37e4e822ad0c66"
     },
     "noah/core/tests/test_forecast_lane_runtime.py": {
       "mode": "100644",
@@ -3345,7 +3353,7 @@
   },
   "review": {
     "date": "2026-12-17",
-    "evidence_sha256": "6f1106f09ab3278637dec27e6ded3e29452373d99ef872ff24bfedda25b116b3",
+    "evidence_sha256": "468c87047c9a2fc55453b45f9963120ce1c44c9b0fc7fe8cc46ca162c2409f83",
     "owner": "NOAH public release review",
     "status": "reviewed"
   },

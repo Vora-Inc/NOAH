@@ -33,6 +33,8 @@ submission before sending again. See [publication recovery](runbooks/publication
 [Legacy epoch maintenance](LEGACY_EPOCH_MAINTENANCE.md) describes older modes,
 including their separate starter guard; do not run it as a V5 requirement.
 
+Forecast round publication and collection are polled every 30 seconds by a dedicated dispatcher inside the validator. Scoring and epoch maintenance do not postpone these polls. The existing paired-reader checks, assignment signer, immutable documents, collector limits and independent website delivery remain in place.
+
 ## V2.3 day reads
 
 From December 17, 2026 UTC, a Mainnet V2.3 day is scored only after its forecast commit record exists.

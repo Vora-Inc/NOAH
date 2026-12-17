@@ -452,7 +452,7 @@ def transition_reference(adapter, day):
 
 
 def run_forecast_cycle(adapter, report=None):
-    """Opt-in forecast collection step for the validator loop. Never raises.
+    """Opt-in forecast step for the independent dispatcher. Never raises.
 
     A complete no-op unless ``NOAH_FORECAST_LANE_ENABLED`` is true, which needs
     ``NOAH_REPORT_REWARD=bonus-110-split-v1``. With the lane on it only starts
