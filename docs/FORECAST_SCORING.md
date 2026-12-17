@@ -223,9 +223,9 @@ The rule fails closed. The validator pays no forecast points when:
 
 A void round is never read as a zero share or a missing reveal.
 
-## Forecast commits and V2.3 (held)
+## Forecast commits and V2.3
 
-V2.3 is held. It is not active and has no effective day yet. If it is switched on, it adds a daily requirement that uses forecast commits. See [daily requirement](ORDINARY_SCORING.md#daily-requirement).
+From December 17, 2026 at 00:00 UTC, V2.3 adds a daily requirement on Mainnet that uses forecast commits. See [daily requirement](ORDINARY_SCORING.md#daily-requirement).
 
 - Forecast points need a valid reveal in each of the latest 7 resolved rounds. The V2.3 daily requirement needs only a commit each UTC day.
 - For the daily requirement, only whether the commit was sent counts. The reveal and the forecast content are not read.

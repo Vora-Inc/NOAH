@@ -32,7 +32,7 @@ from noah.chain.sources import Refusal
 from noah.reports.evaluation import prove_evaluation
 
 from .engine import compute
-from .finality import prove_ancestry
+from .finality import prove_ancestries
 from .history import checkpoint_problem, make_checkpoint, prefix_landed, segments_problem
 from .keys import blake2_128_concat, hex_encode, netuid_le, ss58_decode, ss58_encode, storage_prefix
 from .round_config import calculation_for_shadow, require_round
@@ -109,6 +109,15 @@ def _collect(substrate, endpoint, urls, round_contract, out_dir, hotkeys, clock,
         binding = window_binding(round_contract, evaluation, evaluation_ancestor_limit)
     elif shared_window is not None:
         raise ValueError('shared window requires explicit collection mode')
+    decoded_window, window_decode_errors = {}, {}
+    def capture_decoded(row, block):
+        # Retain only extracted report calls, not the full decoded block tree.
+        # Ancestry is attached after the complete walk has been authenticated.
+        try:
+            decoded_window[row['hash']] = _calls_in_block(substrate, row, block,
+                                                         mining_netuid=mining_netuid_filter)
+        except Exception as exc:
+            window_decode_errors[row['hash']] = type(exc).__name__
     if shared_window is None:
         raw_metadata = substrate.rpc_request("state_getMetadata", [])["result"]
         metadata_sha = hashlib.sha256(bytes.fromhex(raw_metadata[2:])).hexdigest()
@@ -156,7 +165,9 @@ def _collect(substrate, endpoint, urls, round_contract, out_dir, hotkeys, clock,
             # A supplied checkpoint that does not match is not a reason to scan from genesis.
             blocks, walk_errors = [], [checkpoint_error]
         else:
-            blocks, walk_errors = _walk(substrate, head, stop=stop, max_blocks=MAX_REPORT_WINDOW_BLOCKS if report_only else None)
+            blocks, walk_errors = _walk(substrate, head, stop=stop,
+                max_blocks=MAX_REPORT_WINDOW_BLOCKS if report_only else None,
+                on_decoded=capture_decoded if capture_window else None)
         if evaluation is not None and blocks:
             boundary = blocks[-1]
             if (boundary['hash'] != '0x' + evaluation['block_hash']
@@ -186,7 +197,16 @@ def _collect(substrate, endpoint, urls, round_contract, out_dir, hotkeys, clock,
         decode_errors = []
         for row in window:
             try:
-                decoded, raw = _decode_block(substrate, row, mining_netuid=mining_netuid_filter)
+                if row['hash'] in window_decode_errors:
+                    decode_errors.append(f"block {row['number']}: {window_decode_errors[row['hash']]}")
+                    continue
+                if row['hash'] in decoded_window:
+                    decoded, raw = decoded_window.pop(row['hash']), None
+                    for call in decoded:
+                        call['finality'] = row['finality']
+                        call['finalized'] = row['finalized'] is True
+                else:
+                    decoded, raw = _decode_block(substrate, row, mining_netuid=mining_netuid_filter)
             except Exception as exc:
                 decode_errors.append(f"block {row['number']}: {type(exc).__name__}")
                 continue
@@ -612,7 +632,7 @@ def report_window_span(blocks, round_contract, walk_errors, genesis):
             "observed_through": clocks[-1] or 0, "time_complete": bool(complete)}
 
 
-def _walk(substrate, head, stop=None, *, max_blocks=None):
+def _walk(substrate, head, stop=None, *, max_blocks=None, on_decoded=None):
     rows = []
     errors = []
     cursor = head.lower()
@@ -627,8 +647,10 @@ def _walk(substrate, head, stop=None, *, max_blocks=None):
             raise ValueError("report collection ancestry discontinuity")
         if max_blocks is not None and not rows and stop is not None and number - stop["number"] >= max_blocks:
             raise ValueError("report collection exceeds block budget")
+        block = None
         try:
-            timestamp = _timestamp_ms(substrate.get_block(block_hash=cursor))
+            block = substrate.get_block(block_hash=cursor)
+            timestamp = _timestamp_ms(block)
         except Exception as exc:
             timestamp = None
             errors.append(f"block {number}: {type(exc).__name__}")
@@ -643,6 +665,8 @@ def _walk(substrate, head, stop=None, *, max_blocks=None):
             "parent": header["parentHash"].lower(),
             "timestamp_ms": timestamp,
         })
+        if on_decoded is not None and block is not None:
+            on_decoded(rows[-1], block)
         if number == 0:
             break
         if stop is not None and (cursor == str(stop["hash"]).lower() or number <= stop["number"]):
@@ -655,14 +679,10 @@ def _walk(substrate, head, stop=None, *, max_blocks=None):
         row = by_hash[one_hash.lower()]
         return row["number"], row["parent"]
 
-    for row in rows:
-        row["finality"] = prove_ancestry(
-            head_hash=head.lower(),
-            head_number=head_row["number"],
-            inclusion_hash=row["hash"],
-            inclusion_number=row["number"],
-            header_of=header_of,
-        )
+    proofs = prove_ancestries(head_hash=head.lower(), head_number=head_row['number'],
+        inclusions=[(row['hash'], row['number']) for row in rows], header_of=header_of)
+    for row, proof in zip(rows, proofs, strict=True):
+        row['finality'] = proof
         row["finalized"] = row["finality"].get("matches") is True
     rows.sort(key=lambda row: row["number"])
     return rows, errors
@@ -700,6 +720,10 @@ def _body_has_commitment(block, mining_netuid=None):
 def _decode_block(substrate, row, *, mining_netuid=None):
     raw = substrate.rpc_request("chain_getBlock", [row["hash"]])["result"]
     block = substrate.get_block(block_hash=row["hash"])
+    return _calls_in_block(substrate, row, block, mining_netuid=mining_netuid), raw
+
+
+def _calls_in_block(substrate, row, block, *, mining_netuid=None):
     # Event success is relevant only if a decoded body contains a commitment
     # call. Inspect nested calls too; unknown/cyclic structures conservatively
     # retain the old event read. Direct-call selection semantics stay unchanged.
@@ -747,7 +771,7 @@ def _decode_block(substrate, row, *, mining_netuid=None):
             "target_netuid": int(args.get("netuid")),
             "timestamp_ms": row["timestamp_ms"],
         })
-    return calls, raw
+    return calls
 
 
 def _valid_commitment_payload(payload):
