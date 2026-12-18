@@ -42,9 +42,14 @@ source identity, consumer qualification and upstream economic changes are in
 [runtime 509 compatibility](RUNTIME_509.md). This approval preserves existing
 Noah scoring settings and historical runtime qualifications.
 
+Runtime 600 also requires the signed registry. See [runtime 600 compatibility](RUNTIME_600.md)
+for exact released WASM, V15 metadata, source identity, consumer qualification and
+upstream reserve-adjusted flow ranking. This update preserves Noah scoring policy
+and all historical runtime qualifications.
+
 ## Install the reviewed Finney registry
 
-This release supplies signed approvals for Finney 497, 498, 499, 501, 502, 506, 507, 508 and **509 / transaction version 3**, covering `burn`, `ema`, `reports`, `token` and `weights`. Bundled report pins cover the report tool; validator weights and token/EMA/burn consumers must also configure this signed registry.
+This release supplies signed approvals for Finney 497, 498, 499, 501, 502, 506, 507, 508, 509 and **600 / transaction version 3**, covering `burn`, `ema`, `reports`, `token` and `weights`. Bundled report pins cover the report tool; validator weights and token/EMA/burn consumers must also configure this signed registry.
 
 The actual public Ed25519 verification value is distributed in [finney-public-key.txt](../runtime-approvals/finney-public-key.txt). It is independent of miner and validator wallets. The SHA-256 fingerprint of its decoded 32 bytes is `c6703e557d01f4276e406c24ae01457c2d4ce3531f9e8fe01ec9a45d84573f89`. Check that fingerprint against your trusted release channel before first use; a download URL alone does not establish trust.
 
@@ -60,7 +65,7 @@ python -B -m noah.chain.runtime_upgrade install \
   --file runtime-approvals/finney.approvals
 ```
 
-The verifier must report `installed` with nine entries for this release. The signed registry SHA-256 is `cc1ac8e6bb413091abf62faf95a1afd5bab4b0691af64f5b12f5664e3ee21667`. The installer rejects a bad signature or any update that removes or changes an existing qualification.
+The verifier must report `installed` with ten entries for this release. The signed registry SHA-256 is `f8e680c8cbb0ea627723353736ee9b682a71877df784f862cc5da30001fdd8fb`. The installer rejects a bad signature or any update that removes or changes an existing qualification.
 
 Use an absolute regular path with no symlink aliases. Keep both environment variables available to miner/report processes. Add those same two resolved values to the validator settings file if it starts with `--env`; shell exports do not override that file. Give Python and TypeScript verifiers the same path and key. The file and download URL remain untrusted until signature verification succeeds.
 

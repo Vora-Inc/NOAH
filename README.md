@@ -29,7 +29,7 @@ before signing a transaction.
 | Reproduce a published score | [Score verification](docs/VERIFYING_SCORES.md) |
 | Review the validator | [Validator guide](docs/VALIDATOR_QUICKSTART.md) |
 | Find miner/validator commands | [Command guide](docs/COMMANDS.md) |
-| Configure Finney 509 runtime approvals | [Runtime compatibility](docs/RUNTIME_COMPATIBILITY.md) |
+| Configure Finney 600 runtime approvals | [Runtime compatibility](docs/RUNTIME_COMPATIBILITY.md) |
 | Review optional miner reports | [Miner reports](docs/REPORTS.md) |
 | Understand forecast scoring and payout | [Forecast scoring](docs/FORECAST_SCORING.md) |
 | Run repository checks | [Testing](docs/TESTING.md) |
