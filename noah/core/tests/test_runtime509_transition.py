@@ -1,0 +1,64 @@
+"""Exact published509 registry admission; no live chain or production signer."""
+from pathlib import Path
+from hashlib import sha256
+import pytest
+from noah.chain.runtime_compatibility import CAPABILITIES, verify
+from noah.chain.runtime_upgrade import approved_capabilities
+
+GENESIS = "0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03"
+CODE = "0x88e1ca4c20acfa9b632874d0368cc03305d3de7bae5869fd68e63938287ead98"
+METADATA = "5bdadfd33fabe2c8899c779caa067921efbac7b5c5c201e8d8f9c2b89a2e72ef"
+
+@pytest.fixture
+def identity(monkeypatch):
+    root = Path(__file__).resolve().parents[3]
+    registry = root / "runtime-approvals/finney.approvals"
+    key = (registry.parent / "finney-public-key.txt").read_text().strip()
+    authority_fingerprint_sha256 = "c6703e557d01f4276e406c24ae01457c2d4ce3531f9e8fe01ec9a45d84573f89"
+    assert sha256(bytes.fromhex(key)).hexdigest() == authority_fingerprint_sha256
+    monkeypatch.setenv("NOAH_RUNTIME_APPROVALS", str(registry))
+    monkeypatch.setenv("NOAH_RUNTIME_APPROVAL_KEY", key)
+    rows = verify(registry.read_bytes(), key)
+    assert set(rows) == {(GENESIS, n) for n in (497,498,499,501,502,506,507,508,509)}
+    row = rows[(GENESIS,509)]
+    assert (row.transaction,row.code,row.metadata,row.source,row.capabilities) == (
+        3,CODE,METADATA,"30a3d5cd5ab804e570d2e0c22b278cb426687f67",CAPABILITIES)
+    assert sha256(registry.read_bytes()).hexdigest() == "cc1ac8e6bb413091abf62faf95a1afd5bab4b0691af64f5b12f5664e3ee21667"
+    return dict(genesis=GENESIS,spec=509,transaction=3,code=CODE,metadata=METADATA)
+
+def test_exact509_identity_admits_all_five_consumers(identity):
+    assert approved_capabilities(identity) == sorted(CAPABILITIES)
+
+@pytest.mark.parametrize("field,value", [
+    ("genesis","0x"+"00"*32), ("spec",510), ("transaction",2),
+    ("code","0x"+"00"*32), ("metadata","00"*32),
+])
+def test509_mismatch_cannot_use_signed_approval(identity,field,value):
+    assert approved_capabilities({**identity,field:value}) == []
+
+
+def test509_typescript_admits_exact_registry_and_rejects_boundaries(identity, tmp_path, monkeypatch):
+    import subprocess
+    root = Path(__file__).resolve().parents[3]
+    module = (root / "verification/noah-ts/src/runtime_compatibility.ts").as_uri()
+    script = """
+      import assert from 'node:assert/strict';
+      const { approvedMetadata } = await import(process.argv[1]);
+      const i = JSON.parse(process.argv[2]);
+      for (const cap of ['burn','ema','reports','token','weights']) {
+        assert.equal(approvedMetadata(i.genesis,i.spec,i.transaction,i.code,cap),i.metadata);
+      }
+      for (const [field,value] of [['genesis','0x'+'00'.repeat(32)],['spec',510],['transaction',2],['code','0x'+'00'.repeat(32)]]) {
+        const j={...i,[field]:value};
+        assert.equal(approvedMetadata(j.genesis,j.spec,j.transaction,j.code,'weights'),undefined);
+      }
+    """
+    import json
+    result = subprocess.run(['node','--input-type=module','-e',script,module,json.dumps(identity)], check=False)
+    assert result.returncode == 0
+    registry = root / "runtime-approvals/finney.approvals"
+    corrupt = tmp_path / 'corrupt.approvals'
+    corrupt.write_bytes(registry.read_bytes() + b'x')
+    monkeypatch.setenv('NOAH_RUNTIME_APPROVALS',str(corrupt))
+    refusal = "const {approvedMetadata}=await import(process.argv[1]);const i=JSON.parse(process.argv[2]);if(approvedMetadata(i.genesis,i.spec,i.transaction,i.code,'weights')!==undefined)process.exit(2);"
+    assert subprocess.run(['node','--input-type=module','-e',refusal,module,json.dumps(identity)],check=False).returncode == 0

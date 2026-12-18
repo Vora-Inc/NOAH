@@ -81,13 +81,13 @@ jobs:
           registry = Path("runtime-approvals/finney.approvals")
           assert registry.is_file() and not registry.is_symlink()
           with registry.open("rb") as handle:
-              signed = handle.read(2371)
-          assert len(signed) == 2370
-          assert hashlib.sha256(signed).hexdigest() == "a0b2eec7d19e3b3a798a478ec686f4d9fe0daa6f89f561a1dfa09c547e3b3fd4"
+              signed = handle.read(2648)
+          assert len(signed) == 2647
+          assert hashlib.sha256(signed).hexdigest() == "cc1ac8e6bb413091abf62faf95a1afd5bab4b0691af64f5b12f5664e3ee21667"
           signature, schema, *rows, end = signed.split(b"\n")
           assert re.fullmatch(rb"[0-9a-f]{128}", signature)
-          assert schema == b"noah-runtime-approvals/1" and not end and len(rows) == 8
-          for spec, expected_tx, row in zip((b"497", b"498", b"499", b"501", b"502", b"506", b"507", b"508"), (b"2", b"2", b"2", b"3", b"3", b"3", b"3", b"3"), rows):
+          assert schema == b"noah-runtime-approvals/1" and not end and len(rows) == 9
+          for spec, expected_tx, row in zip((b"497", b"498", b"499", b"501", b"502", b"506", b"507", b"508", b"509"), (b"2", b"2", b"2", b"3", b"3", b"3", b"3", b"3", b"3"), rows):
               genesis, version, transaction, wasm, metadata, source, capabilities = row.split(b"\t")
               assert genesis == b"0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03"
               assert (version, transaction) == (spec, expected_tx)

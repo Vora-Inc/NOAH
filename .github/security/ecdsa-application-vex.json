@@ -32,7 +32,7 @@
     },
     ".github/workflows/checks.yml": {
       "mode": "100644",
-      "sha256": "6881ef18d9dafa28ffd9c02dddc3b804ae07e6eb26ff330abff3cfff255c6cc3"
+      "sha256": "941f95dcb131d42a7a9b875babb7fcbb82d5d14bafd6cfeada6fa44ebd0ad01b"
     },
     ".github/workflows/dependency-audit.yml": {
       "mode": "100644",
@@ -56,7 +56,7 @@
     },
     "README.md": {
       "mode": "100644",
-      "sha256": "a44190d27cd85d2bc7041ba5df75468aefa2e224afd693e031be91f0a1b38d79"
+      "sha256": "3f3bae262635d60cb5d5e4603519054d916d4a9710cc1a55c8fabfbe53eef9d0"
     },
     "SECURITY.md": {
       "mode": "100644",
@@ -144,7 +144,7 @@
     },
     "docs/MINER_QUICKSTART.md": {
       "mode": "100644",
-      "sha256": "f85c99beef855cb4968f343e1486ebb3f41ab5a9f9ba3ffc6bd2fc6d0b4d2f8c"
+      "sha256": "2ca97b96522983490d483b25397bd10a5635bbe0010b77863d338fd93f5db354"
     },
     "docs/MINER_SETUP.md": {
       "mode": "100644",
@@ -190,9 +190,13 @@
       "mode": "100644",
       "sha256": "544f2809bcf9fdb557db31c3eefb9d01fad21448dd39b619f75e29e91d1813a5"
     },
+    "docs/RUNTIME_509.md": {
+      "mode": "100644",
+      "sha256": "962513170a08f2f22ceba7d092d06e7cbe713d644e485c3750df48a3abd4aef1"
+    },
     "docs/RUNTIME_COMPATIBILITY.md": {
       "mode": "100644",
-      "sha256": "a5af5ed7e2e5ad607ff7aa515cee83719b56e1c904525aa8f22b56996c2fa38c"
+      "sha256": "81f89231d8306e1692adbb636cf1de1bcb13e2034b28299a82434de8db17b73b"
     },
     "docs/SCORING.md": {
       "mode": "100644",
@@ -1280,15 +1284,19 @@
     },
     "noah/core/tests/test_runtime506_transition.py": {
       "mode": "100644",
-      "sha256": "9e8a0bf13d667996616cf8c0c02225c9df8067216ef281570be7e01c7a853b72"
+      "sha256": "7ad8cab406a11dc2d9c15787850cf294676839fa657ba4e12916429d45d14106"
     },
     "noah/core/tests/test_runtime508_transition.py": {
       "mode": "100644",
-      "sha256": "ef2df69971e13833c630e0d5694acb77823c5d2cf687d2f12d6d3a1edde7b066"
+      "sha256": "dab4b301379c1e974d689e53aef804b517a7d5227c7b7cdb416e4838ffcfed59"
+    },
+    "noah/core/tests/test_runtime509_transition.py": {
+      "mode": "100644",
+      "sha256": "f5d1fbfcfe3b76cda7197d8c6b1695c20aaa1f11f776116bcdb7400bf48c0f04"
     },
     "noah/core/tests/test_runtime_compatibility.py": {
       "mode": "100644",
-      "sha256": "ec63d57359291502b2150e87f197536f9121ecb92a5edfc7fa216e7e8d7f31f2"
+      "sha256": "cbc6405bbe153414661939303d3ca77b255635e484231d2a27f94ad8aac8d38c"
     },
     "noah/core/tests/test_runtime_events.py": {
       "mode": "100644",
@@ -2964,7 +2972,7 @@
     },
     "runtime-approvals/finney.approvals": {
       "mode": "100644",
-      "sha256": "a0b2eec7d19e3b3a798a478ec686f4d9fe0daa6f89f561a1dfa09c547e3b3fd4"
+      "sha256": "cc1ac8e6bb413091abf62faf95a1afd5bab4b0691af64f5b12f5664e3ee21667"
     },
     "scripts/build_verification_bundle.py": {
       "mode": "100644",
