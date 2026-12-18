@@ -38,7 +38,6 @@ def test509_mismatch_cannot_use_signed_approval(identity,field,value):
 
 
 def test509_typescript_admits_exact_registry_and_rejects_boundaries(identity, tmp_path, monkeypatch):
-    import os
     import subprocess
     root = Path(__file__).resolve().parents[3]
     module = (root / "verification/noah-ts/src/runtime_compatibility.ts").as_uri()
@@ -57,7 +56,7 @@ def test509_typescript_admits_exact_registry_and_rejects_boundaries(identity, tm
     import json
     result = subprocess.run(['node','--input-type=module','-e',script,module,json.dumps(identity)], check=False)
     assert result.returncode == 0
-    registry = Path(os.environ['NOAH_RUNTIME_APPROVALS'])
+    registry = root / "runtime-approvals/finney.approvals"
     corrupt = tmp_path / 'corrupt.approvals'
     corrupt.write_bytes(registry.read_bytes() + b'x')
     monkeypatch.setenv('NOAH_RUNTIME_APPROVALS',str(corrupt))
