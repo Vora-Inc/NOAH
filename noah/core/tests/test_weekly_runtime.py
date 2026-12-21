@@ -100,6 +100,63 @@ def test_no_bonus_tampering_cannot_mint_changed_pay(prepared,kind):
     with pytest.raises(ReportPublicationRefused):verify_no_bonus(p.root,forged)
 
 
+def _historical_request_case(p, monkeypatch):
+    from noah.reports.assignments import sign_week
+    from noah.reports.schedule import _resolve
+    from noah.reports.tests.test_schedule import Chain, ANCHOR
+    signed = sign_week(unsigned_week(p), p.pair,
+                       trusted_public_key=p.configuration['assignment_signer_public_key'])
+    chain = Chain(shift=p.a.day_anchor_ts - ANCHOR, head=16020)
+    monkeypatch.setattr(runtime, 'resolve_schedule',
+        lambda configuration, endpoints, day: _resolve(configuration, [chain, chain], day))
+    policy, _selection = runtime.select_weekly(p.configuration, signed, [], p.day, p.a.day_anchor_ts)
+    p.a.runner_chain.head_block = lambda: 16020
+    p.a.runner_chain.block_hash = chain.block_hash
+    p.a.runner_chain.block_timestamp = lambda n: p.a.day_anchor_ts + n * 12
+    p.a.runner_chain.block_timestamp_ms = lambda n: (p.a.day_anchor_ts + n * 12) * 1000
+    p.a.runner_chain.registration_blocks = lambda n: {3: 1}
+    selected = dict(block_number=16000, block_hash=chain.block_hash(16000).removeprefix('0x'),
+                    timestamp_ms=p.a.runner_chain.block_timestamp_ms(16000))
+    return policy, signed['assignments'], selected
+
+
+def test_historical_request_preparation_keeps_real_creation_separate_from_selected_block(prepared, monkeypatch):
+    p = prepared
+    policy, assignments, selected = _historical_request_case(p, monkeypatch)
+    original = verify(p.root, p.raw)
+    current = runtime.request_for(p.a, p.raw, policy, assignments)
+    historical = runtime.request_for(p.a, p.raw, policy, assignments, historical_evaluation=selected)
+    assert current['assignment_match_version'] == 'uid-hotkey-registration-v2'
+    assert historical['assignment_match_version'] == current['assignment_match_version']
+    assert current['evaluation']['block_number'] == 16020
+    assert historical['evaluation'] == selected
+    assert historical['calculation'] == current['calculation']
+    assert historical['scored_seats'] == current['scored_seats']
+    assert verify(p.root, p.raw) == original
+    assert not (p.root / 'report-state' / f'day-{p.day}.request.json').exists()
+
+
+@pytest.mark.parametrize('damage', ['future', 'hash', 'timestamp', 'before_identities', 'boolean'])
+def test_historical_request_preparation_refuses_unproven_block(prepared, monkeypatch, damage):
+    p = prepared
+    policy, assignments, selected = _historical_request_case(p, monkeypatch)
+    if damage == 'future':
+        selected['block_number'] = 16021
+    elif damage == 'hash':
+        selected['block_hash'] = 'ff' * 32
+    elif damage == 'timestamp':
+        selected['timestamp_ms'] += 1000
+    elif damage == 'boolean':
+        selected['block_number'] = True
+    else:
+        context = artifact(p.root, verify(p.root, p.raw), 'context')
+        selected['block_number'] = context['to_block'] - 1
+        selected['block_hash'] = p.a.runner_chain.block_hash(selected['block_number']).removeprefix('0x')
+        selected['timestamp_ms'] = p.a.runner_chain.block_timestamp_ms(selected['block_number'])
+    with pytest.raises(ReportPublicationRefused):
+        runtime.request_for(p.a, p.raw, policy, assignments, historical_evaluation=selected)
+
+
 def test_no_bonus_off_blocks_new_send_without_changing_retained_record(prepared):
     p=prepared
     runtime.prepare_daily(p.a,p.vector);ref=p.a._calculation_reference

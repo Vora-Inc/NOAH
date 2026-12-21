@@ -173,6 +173,10 @@ KEYS = (
     # than defaulted to a number invented here -- see
     # noah.core.chain_adapter.HoldingStrideNotConfigured's own docstring.
     "NOAH_HOLDING_STRIDE_BLOCKS",
+    # The first scored UTC day on which coldkey-swap lineage carries a miner's
+    # history to its new coldkey (noah.chain.coldkey_lineage). Unset by
+    # default: every day scores exactly as before, byte for byte.
+    "NOAH_COLDKEY_LINEAGE_FROM_DAY",
     # The ruled, flat entry-deposit amount [P-020: "500 NOAH held to
     # register; 100 of it becomes the first Ark deposit"], in rao. The
     # identical "not a chain fact, not hardcoded, not read from
@@ -195,6 +199,10 @@ KEYS = (
     # commit-ledger.json beside loop.json). Known here, not a Settings field;
     # read via os.environ.get by neurons/validator.py, like NOAH_RUNTIME_ROOT.
     "NOAH_COMMIT_LEDGER_PATH",
+    # Runtime metadata cache directory (noah.chain.metadata_cache). Read
+    # directly from the process environment; known here, not a Settings
+    # field, like NOAH_RUNTIME_ROOT and NOAH_COMMIT_LEDGER_PATH.
+    "NOAH_RUNTIME_METADATA_CACHE",
     # Ticket #16 (B06), issue #56 comment 5720306237: which publish path
     # run_period uses -- "sealed" (default, unchanged) or "direct" (this
     # explicit non-production mode; see PUBLISH_MODES above). Optional here for the identical reason NOAH_HISTORY_DB is:
@@ -448,6 +456,7 @@ class Settings:
     starter_entry_snapshot: Optional[str] = None
     epoch_collection: bool = False
     epoch_republication: bool = False
+    coldkey_lineage_from_day: Optional[int] = None
     mainnet_enable: Optional[str] = None
     submit_endpoint: Optional[str] = None
     expected_signer_address: Optional[str] = None
@@ -612,6 +621,13 @@ class Settings:
                 f"rather than rounded or reinterpreted."
             )
         holding_stride_blocks = int(stride_raw) if stride_raw else None
+        lineage_raw = mapping.get("NOAH_COLDKEY_LINEAGE_FROM_DAY", "").strip()
+        if lineage_raw and not WHOLE_NUMBER.match(lineage_raw):
+            raise BadSetting(
+                f"NOAH_COLDKEY_LINEAGE_FROM_DAY must be a whole UTC day number written in "
+                f"digits, and it is {_shown(lineage_raw)}."
+            )
+        coldkey_lineage_from_day = int(lineage_raw) if lineage_raw else None
         if holding_stride_blocks is not None and holding_stride_blocks < 1:
             raise BadSetting(
                 f"NOAH_HOLDING_STRIDE_BLOCKS must be at least 1, and it is {holding_stride_blocks}."
@@ -664,6 +680,7 @@ class Settings:
             dials_json=mapping.get("NOAH_DIALS_JSON", "").strip() or None,
             history_db=mapping.get("NOAH_HISTORY_DB", "").strip() or None,
             holding_stride_blocks=holding_stride_blocks,
+            coldkey_lineage_from_day=coldkey_lineage_from_day,
             entry_deposit_rao=entry_deposit_rao,
             publish_mode=_one_of_or_default(
                 mapping, "NOAH_PUBLISH_MODE", PUBLISH_MODES, PUBLISH_MODE_DEFAULT

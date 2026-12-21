@@ -267,6 +267,8 @@ def test_record_recomputes_offline_and_tampering_is_refused(tmp_path):
     assert load_round(tmp_path, doc["round_date"]) == record
     for change in (
         lambda r: r["miners"][A].__setitem__("error_micronats", 0),
+        lambda r: r.__setitem__("baseline_version", "unknown-version"),
+        lambda r: r.pop("baseline_version"),
         lambda r: r["baselines"].__setitem__("hurdle_micronats", r["baselines"]["hurdle_micronats"] + 1),
         lambda r: r["truth_ppm"].__setitem__("1", r["truth_ppm"]["1"] + 1),
         lambda r: r["participation"].__setitem__("revealed", 1),

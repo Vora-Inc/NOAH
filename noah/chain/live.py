@@ -422,7 +422,12 @@ class LiveRunnerChain:
                 approved = lookup(self.genesis_hash(), spec, transaction, code, 'weights')
                 if approved is None:
                     raise RuntimeApprovalRequired('weight publication')
-                metadata = token.explicit_metadata(self._connection, at)
+                from .metadata_cache import approved_metadata
+
+                metadata = approved_metadata(
+                    self.genesis_hash(), code, approved.metadata,
+                    lambda: token.explicit_metadata(self._connection, at),
+                )
                 from hashlib import sha256
                 if sha256(metadata).hexdigest() != approved.metadata:
                     raise RuntimeApprovalRequired('weight publication metadata')
@@ -636,6 +641,27 @@ class LiveRunnerChain:
                 ),
             )
         return out
+
+    def coldkey_lineage(self, coldkeys, block):
+        """``{coldkey: (ColdkeyRoot, ColdkeySuccessor)}`` at ``block``; absent is None."""
+        block_hash = self.block_hash(block)
+
+        def entry(name, coldkey):
+            raw = _plain(
+                self._connection.query("SubtensorModule", name, [coldkey], block_hash=block_hash)
+            )
+            return None if raw is None else _account_id32_address(raw)
+
+        return {
+            coldkey: self._ask(
+                f"the coldkey lineage of {coldkey} at block {block}",
+                lambda coldkey=coldkey: (
+                    entry("ColdkeyRoot", coldkey),
+                    entry("ColdkeySuccessor", coldkey),
+                ),
+            )
+            for coldkey in coldkeys
+        }
 
     def subnet_owner(self, block):
         return self._ask(

@@ -44,7 +44,9 @@ from pathlib import Path
 from .forecast_archive import ArchiveIncomplete
 from .forecast_baselines import daily_hurdle, roll_forward
 from .forecast_int_math import rhu, score_error
-from .forecast_round import inclusion_status, round_id, validate_round, window_state
+from .forecast_round import (
+    BASELINE_VERSION, LEGACY_BASELINE_VERSION, inclusion_status, round_id, validate_round, window_state,
+)
 from .forecast_score import (
     SCORED_GROUPS, ForecastDay, day_error, day_void_reason, group_of, score_trailing_days,
 )
@@ -165,6 +167,7 @@ def _ints(mapping):
 
 def _void(document, head, reason, reads, detail=None):
     return {"schema": RECORD_SCHEMA, "round": document, "round_id": round_id(document).hex(),
+            "baseline_version": BASELINE_VERSION,
             "status": "void", "void_reason": reason, "void_detail": detail, "finalized_head": head,
             "target": None, "origin_ppm": None, "truth_ppm": None, "roll_ppm": None,
             "roll_reason": None, "baselines": None, "miners": {},
@@ -238,6 +241,7 @@ def resolve_round(reader, document) -> dict:
             row["error_micronats"] = day_error(origin, chosen["ppm"], truth)
         miners[signer] = row
     record = {"schema": RECORD_SCHEMA, "round": document, "round_id": round_id(document).hex(),
+              "baseline_version": BASELINE_VERSION,
               "status": "resolved", "void_reason": None, "void_detail": None, "finalized_head": head,
               "target": {"number": target_block, **target},
               "origin_ppm": _keys(origin), "truth_ppm": _keys(truth), "roll_ppm": _keys(roll),
@@ -251,6 +255,7 @@ def resolve_round(reader, document) -> dict:
 RECORD_KEYS = frozenset({
     "schema", "round", "round_id", "status", "void_reason", "void_detail", "finalized_head", "target",
     "origin_ppm", "truth_ppm", "roll_ppm", "roll_reason", "baselines", "miners", "participation", "reads"})
+VERSIONED_RECORD_KEYS = RECORD_KEYS | {"baseline_version"}
 
 
 def _refuse(condition, message):
@@ -260,13 +265,20 @@ def _refuse(condition, message):
 
 def validate_record(record) -> dict:
     """Shape check plus an offline recomputation of every score in the record."""
-    _refuse(type(record) is dict and set(record) == RECORD_KEYS and record["schema"] == RECORD_SCHEMA,
+    _refuse(type(record) is dict and set(record) in (RECORD_KEYS, VERSIONED_RECORD_KEYS)
+            and record["schema"] == RECORD_SCHEMA,
             "round record fields")
     try:
         document = record["round"]
         identity = round_id(document).hex()
     except ValueError as error:
         raise ForecastStateRefused(f"forecast state: {error}") from None
+    # Signed open documents retain their original ID. Resolution, rather than
+    # the document's date/version, chooses the current roll. Old retained
+    # records have no resolution marker and keep their recorded baseline.
+    _refuse((set(record) == VERSIONED_RECORD_KEYS and record["baseline_version"] == BASELINE_VERSION)
+            or (set(record) == RECORD_KEYS and document["baseline_version"] == LEGACY_BASELINE_VERSION),
+            "resolution baseline version")
     _refuse(record["round_id"] == identity, "round id differs from the document")
     head = record["finalized_head"]
     _refuse(type(head) is int and head >= document["reveal_close_block"], "round was recorded before it closed")

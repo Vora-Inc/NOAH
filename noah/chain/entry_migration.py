@@ -72,8 +72,31 @@ def save_new(path, snapshot):
 class FrozenEntries:
     """Read-only store view plus preserved engine inputs, pinned to original receipts."""
 
-    def __init__(self, store, snapshot, *, genesis_hash, netuid, registration_days, as_of_day):
+    #: Pre-cutoff (coldkey, hotkey) seats no frozen record or lineage explains;
+    #: set by the entry policy. Those seats are paid zero, never refused.
+    unexplained_pairs = ()
+
+    def __init__(
+        self,
+        store,
+        snapshot,
+        *,
+        genesis_hash,
+        netuid,
+        registration_days,
+        as_of_day,
+        receipts_store=None,
+        current_of=None,
+    ):
+        """``receipts_store``/``current_of`` serve coldkey-swap lineage: frozen
+        receipts are validated in ``receipts_store`` under the coldkey that held
+        them at the cutoff, and their credit is keyed by ``current_of(coldkey)``
+        for reads through ``store`` (the lineage-folded view). Both default to
+        the unchanged single-store behaviour."""
         from ..core.chain_adapter import _entry_allocation
+
+        receipts = store if receipts_store is None else receipts_store
+        rekey = current_of or (lambda cold: cold)
 
         fields(snapshot, "payload sha256", "frozen entry envelope")
         payload = snapshot["payload"]
@@ -123,17 +146,18 @@ class FrozenEntries:
             allocation = row["allocation"]
             if not isinstance(allocation, dict) or amount not in (0, LEGACY_ENTRY):
                 raise ValueError("invalid frozen allocation")
-            first = store.first_activity_day_for_hotkey(cold, hot)
+            first = receipts.first_activity_day_for_hotkey(cold, hot)
             expected = {}
             for day in range(registered, payload["asOfDay"] + 1):
-                store.noah_deposits_for_hotkey(cold, hot, day)
+                receipts.noah_deposits_for_hotkey(cold, hot, day)
             if registered <= payload["asOfDay"] and (first is None or first >= registered):
                 expected = _entry_allocation(
-                    store, cold, hot, LEGACY_ENTRY, through_day=payload["asOfDay"]
+                    receipts, cold, hot, LEGACY_ENTRY, through_day=payload["asOfDay"]
                 )
             if allocation != {str(k): v for k, v in expected.items()}:
                 raise ValueError("frozen allocation not supported by receipts at original cutoff")
             days = []
+            current = rekey(cold)
             for key, consumed in allocation.items():
                 if not isinstance(key, str) or not key.isdecimal() or str(int(key)) != key:
                     raise ValueError("noncanonical allocation day")
@@ -141,17 +165,20 @@ class FrozenEntries:
                 integer(consumed, "consumed entry", 1)
                 if not registered <= day <= payload["asOfDay"]:
                     raise ValueError("entry outside migration interval")
-                if store.noah_deposits_for_hotkey(cold, hot, day) < consumed:
+                if receipts.noah_deposits_for_hotkey(cold, hot, day) < consumed:
                     raise ValueError("frozen entry no longer supported by receipts")
-                self._seat[cold, hot, day] = consumed
-                self._wallet[cold, day] = self._wallet.get((cold, day), 0) + consumed
+                seat = (current, hot, day)
+                self._seat[seat] = self._seat.get(seat, 0) + consumed
+                self._wallet[current, day] = self._wallet.get((current, day), 0) + consumed
                 days.append(day)
             if sum(allocation.values()) != amount:
                 raise ValueError("entry amount differs from frozen allocation")
             # A replacement registration must not receive the old starting credit.
-            if amount and registration_days.get(cold, {}).get(hot) == registered:
-                self.credited.setdefault(cold, {})[hot] = amount
-                self.entry_days.setdefault(cold, {})[hot] = max(days)
+            if amount and registration_days.get(current, {}).get(hot) == registered:
+                if hot in self.credited.get(current, {}):
+                    raise ValueError("two frozen entries credit one current seat")
+                self.credited.setdefault(current, {})[hot] = amount
+                self.entry_days.setdefault(current, {})[hot] = max(days)
 
     def noah_deposits_for_hotkey(self, coldkey, hotkey, day):
         observed = self._store.noah_deposits_for_hotkey(coldkey, hotkey, day)

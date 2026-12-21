@@ -129,20 +129,17 @@ def test_absent_gate_values_take_the_recorded_runtime_defaults():
     assert (snapshot["rank"], snapshot["exponent"]) == (32, 3)
 
 
-def test_snapshot_feeds_the_locked_roll_forward_math_unchanged():
+def test_snapshot_feeds_the_no_burn_roll_with_the_hand_computed_gate():
     snapshot = read(Node(SUBNETS))
     eligible = {1, 2, 3, 7}
     rows = {netuid: {**row, "eligible": netuid in eligible} for netuid, row in snapshot["subnets"].items()}
     rolled = roll_forward(rows, snapshot["rank"], snapshot["exponent"])
     assert rolled.available and set(rolled.ppm) == eligible
-    # Hand calculation of the same steps: clamp, share, burn, gate (rank past the
+    # Hand calculation of the same steps: clamp, share, gate (rank past the
     # list uses the smallest positive weight), zero the disabled subnet.
     price = {1: 40_000_000, 2: ONE, 3: 9_000_000, 7: 1_500_000}
     total = sum(price.values())
-    weight = {1: Fraction(price[1], total) * Fraction(3, 4), 2: Fraction(price[2], total),
-              3: Fraction(price[3], total), 7: Fraction(0)}
-    scale = sum(weight.values())
-    weight = {netuid: value / scale for netuid, value in weight.items()}
+    weight = {netuid: Fraction(value, total) for netuid, value in price.items()}
     theta = min(value for value in weight.values() if value > 0)
     gated = {netuid: (value**4 / (value**3 + theta**3) if value > 0 else Fraction(0)) for netuid, value in weight.items()}
     scale = sum(gated.values())
@@ -150,7 +147,7 @@ def test_snapshot_feeds_the_locked_roll_forward_math_unchanged():
     live = gated[1] + gated[2] + gated[7]
     expected = {netuid: (0 if netuid == 3 else int(1_000_000 * gated[netuid] / live)) for netuid in eligible}
     assert rolled.ppm == expected
-    assert rolled.ppm[3] == 0 and rolled.ppm[7] == 0 and sum(rolled.ppm.values()) <= 1_000_000
+    assert rolled.ppm[3] == 0 and rolled.ppm[7] > 0 and sum(rolled.ppm.values()) <= 1_000_000
 
 
 @pytest.mark.parametrize("rank, exponent, text", [

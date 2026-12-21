@@ -14,6 +14,8 @@ from .gate import eval_day_for_close
 from .verification import validate_round
 
 REQUEST_SCHEMA = 'noah.report-adjudication-request/1'
+UID_MATCH_VERSION = 'uid-hotkey-registration-v2'
+ASSIGNMENT_MATCH_FIELD = 'assignment_match_version'
 INVOCATION_SCHEMA = 'noah.report-adjudication-invocation/1'
 POLICY_SCHEMA = 'noah.report-policy/1'
 MAX_REQUEST_BYTES = 2 * 1024 * 1024
@@ -110,6 +112,38 @@ def _validate_assignments(request):
         require(all(type(item) is int and item in targets for item in chosen), 'assignment target is not required')
 
 
+def lineage_map(request):
+    """``{member coldkey: current coldkey}`` from the request's optional
+    ``coldkey_lineage`` (noah.chain.coldkey_lineage), hex public keys.
+
+    A coldkey swap keeps the UID, hotkey and registration block; only the
+    owner changes. Identity comparisons across time therefore compare the
+    lineage's current coldkey, never a stale owner. Absent: no lineage."""
+    lineages = request.get('coldkey_lineage') if type(request) is dict else None
+    if lineages is None:
+        return {}
+    require(type(lineages) is list and lineages, 'coldkey lineage')
+    mapping, previous = {}, None
+    for entry in lineages:
+        require(type(entry) is dict and set(entry) == {'coldkey', 'members'}, 'coldkey lineage entry')
+        current, members = entry['coldkey'], entry['members']
+        hex32(current, 'coldkey lineage identity')
+        require(previous is None or previous < current, 'coldkey lineages must be sorted')
+        previous = current
+        require(type(members) is list and len(members) >= 2 and members[-1] == current,
+                'coldkey lineage members')
+        for member in members:
+            hex32(member, 'coldkey lineage member')
+            require(member not in mapping, 'repeated coldkey lineage member')
+            mapping[member] = current
+    return mapping
+
+
+def canonical_identity(request, hotkey, coldkey, registration_block):
+    """An incarnation key that survives a coldkey swap."""
+    return (hotkey, lineage_map(request).get(coldkey, coldkey), registration_block)
+
+
 def validate_request(request):
     """Validate a semantic request, returning its newline-free canonical digest.
 
@@ -119,7 +153,13 @@ def validate_request(request):
     base = set('schema policy policy_sha256 genesis_hash mining_netuid eval_day '
                'day_anchor_ts evaluation calculation scored_seats'.split())
     keys = set(request) if type(request) is dict else set()
-    require(keys == base or keys == base | {'assignments'}, 'request fields')
+    optional = keys - base
+    require(base <= keys and optional <= {'assignments', 'coldkey_lineage', ASSIGNMENT_MATCH_FIELD}, 'request fields')
+    if ASSIGNMENT_MATCH_FIELD in request:
+        require(request[ASSIGNMENT_MATCH_FIELD] == UID_MATCH_VERSION, 'assignment match version')
+    if 'coldkey_lineage' in request:
+        require(type(request['coldkey_lineage']) is list, 'coldkey lineage')
+        lineage_map(request)
     require(request['schema'] == REQUEST_SCHEMA, 'request schema')
     hex32(request['genesis_hash'], 'genesis')
     natural(request['mining_netuid'], 'mining subnet', 65535)

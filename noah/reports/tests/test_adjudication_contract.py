@@ -20,7 +20,8 @@ def request():
               'genesis_hash': contract['genesis_hash'], 'mining_netuid': 82,
               'eligibility_policy_version': contract['eligibility_policy_version'],
               'required_rounds': [contract]}
-    return {'schema': REQUEST_SCHEMA, 'policy': policy, 'policy_sha256': digest(policy),
+    return {'assignment_match_version': 'uid-hotkey-registration-v2',
+            'schema': REQUEST_SCHEMA, 'policy': policy, 'policy_sha256': digest(policy),
             'genesis_hash': contract['genesis_hash'], 'mining_netuid': 82,
             'eval_day': 0, 'day_anchor_ts': anchor,
             'evaluation': {'block_number': 110, 'block_hash': '77' * 32,
@@ -189,7 +190,7 @@ def test_assignment_history_uses_full_incarnation_for_report_bonus(change):
     value = _request_with_assignment_history(change)
     validate_request(value)
     seat = value['scored_seats'][0]
-    verdict = {k: seat[k] for k in ('hotkey', 'coldkey', 'registration_block')}
+    verdict = {k: seat[k] for k in ('uid', 'hotkey', 'coldkey', 'registration_block')}
     verdict.update(effect='preserve', outcome='verified', status='verified', reason='exact_match')
     artifacts = [{'contract': c, 'verdicts': {'rows': [verdict]}}
                  for c in value['policy']['required_rounds']]

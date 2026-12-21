@@ -1,0 +1,180 @@
+{
+  "baseline_version": "spot-only-no-burn-integer-v2",
+  "cases": [
+    {
+      "name": "fully_burned_subnet_keeps_price_share",
+      "subnets": {
+        "1": {
+          "spot": 2000,
+          "burn": 4294967296,
+          "enabled": true,
+          "eligible": true
+        },
+        "2": {
+          "spot": 1000,
+          "burn": 0,
+          "enabled": true,
+          "eligible": true
+        }
+      },
+      "rank": 1,
+      "exponent": 1,
+      "expected_ppm": {
+        "1": 750000,
+        "2": 250000
+      }
+    },
+    {
+      "name": "rank_two_exact_fraction_floor",
+      "subnets": {
+        "1": {
+          "spot": 2000,
+          "burn": 1073741824,
+          "enabled": true,
+          "eligible": true
+        },
+        "2": {
+          "spot": 1000,
+          "burn": 4294967296,
+          "enabled": true,
+          "eligible": true
+        }
+      },
+      "rank": 2,
+      "exponent": 1,
+      "expected_ppm": {
+        "1": 727272,
+        "2": 272727
+      }
+    },
+    {
+      "name": "price_clamp_and_emission_disable",
+      "subnets": {
+        "1": {
+          "spot": 2000000000,
+          "burn": 4294967296,
+          "enabled": true,
+          "eligible": true
+        },
+        "2": {
+          "spot": 1000000000,
+          "burn": 0,
+          "enabled": false,
+          "eligible": true
+        }
+      },
+      "rank": 1,
+      "exponent": 1,
+      "expected_ppm": {
+        "1": 1000000,
+        "2": 0
+      }
+    }
+  ],
+  "legacy_comparison": {
+    "subnets": {
+      "1": {
+        "spot": 400000000,
+        "burn": 4294967296,
+        "enabled": true,
+        "eligible": true
+      },
+      "2": {
+        "spot": 300000000,
+        "burn": 0,
+        "enabled": true,
+        "eligible": true
+      },
+      "3": {
+        "spot": 200000000,
+        "burn": 0,
+        "enabled": true,
+        "eligible": true
+      },
+      "4": {
+        "spot": 60000000,
+        "burn": 0,
+        "enabled": true,
+        "eligible": true
+      },
+      "5": {
+        "spot": 30000000,
+        "burn": 0,
+        "enabled": true,
+        "eligible": true
+      },
+      "6": {
+        "spot": 5000000,
+        "burn": 0,
+        "enabled": true,
+        "eligible": true
+      },
+      "7": {
+        "spot": 3000000,
+        "burn": 0,
+        "enabled": true,
+        "eligible": true
+      },
+      "8": {
+        "spot": 1500000,
+        "burn": 0,
+        "enabled": true,
+        "eligible": true
+      },
+      "9": {
+        "spot": 300000,
+        "burn": 0,
+        "enabled": true,
+        "eligible": true
+      },
+      "10": {
+        "spot": 150000,
+        "burn": 0,
+        "enabled": true,
+        "eligible": true
+      },
+      "11": {
+        "spot": 40000,
+        "burn": 0,
+        "enabled": true,
+        "eligible": true
+      },
+      "12": {
+        "spot": 10000,
+        "burn": 0,
+        "enabled": true,
+        "eligible": true
+      }
+    },
+    "rank": 3,
+    "exponent": 2,
+    "legacy_ppm": {
+      "1": 0,
+      "2": 567848,
+      "3": 361200,
+      "4": 59056,
+      "5": 11811,
+      "6": 67,
+      "7": 14,
+      "8": 1,
+      "9": 0,
+      "10": 0,
+      "11": 0,
+      "12": 0
+    },
+    "corrected_ppm": {
+      "1": 505281,
+      "2": 327947,
+      "3": 157900,
+      "4": 7822,
+      "5": 1042,
+      "6": 4,
+      "7": 1,
+      "8": 0,
+      "9": 0,
+      "10": 0,
+      "11": 0,
+      "12": 0
+    }
+  }
+}

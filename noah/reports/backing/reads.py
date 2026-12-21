@@ -101,7 +101,13 @@ class Reader:
             return False
         connection = SimpleNamespace(rpc_request=lambda method, params: {'result': self.source.call(method, params)})
         try:
-            return sha256(explicit_metadata(connection, self.block_hash)).hexdigest() == approved.metadata
+            from ...chain.metadata_cache import approved_metadata
+
+            metadata = approved_metadata(
+                genesis, code, approved.metadata,
+                lambda: explicit_metadata(connection, self.block_hash),
+            )
+            return sha256(metadata).hexdigest() == approved.metadata
         except Refusal:
             return False
 

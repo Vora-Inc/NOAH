@@ -23,6 +23,13 @@ _NAME = re.compile(r"^[A-Za-z0-9._-]+$")
 _JS_MAX_SAFE_INTEGER = 2**53 - 1
 
 
+#: Optional fixture field: seated uids paid zero today because of a coldkey
+#: swap (noah.chain.coldkey_lineage.zero_pay_seats, or a pre-cutoff pair no
+#: lineage explains). Present only when non-empty, so every other fixture keeps
+#: its exact bytes. Both engines close the seat's door: score and pay are zero.
+ZERO_PAY_FIELD = "coldkeySwapZeroPayUids"
+
+
 class FixtureError(ValueError):
     """A fixture violates the contract. Reject; never guess.
 
@@ -118,6 +125,7 @@ class Fixture:
     eval_day: int
     dials: Dials
     miners: tuple[MinerInput, ...]
+    zero_pay_uids: frozenset = frozenset()
 
 
 def _parse_dials(obj, where: str = "dials") -> Dials:
@@ -292,7 +300,8 @@ def parse_fixture(data) -> Fixture:
     """Parse and strictly validate one ``noah-fixture/6`` object."""
     if not isinstance(data, dict):
         raise FixtureError("fixture: expected a JSON object")
-    _require_keys(data, {"schema", "name", "dayEpochTs", "evalDay", "dials", "miners"}, "fixture")
+    base_keys = {"schema", "name", "dayEpochTs", "evalDay", "dials", "miners"}
+    _require_keys(data, base_keys | ({ZERO_PAY_FIELD} & set(data)), "fixture")
     if data["schema"] != SCHEMA_INPUT:
         raise FixtureError(f"fixture.schema: expected {SCHEMA_INPUT!r}, got {data['schema']!r}")
     name = data["name"]
@@ -307,12 +316,27 @@ def parse_fixture(data) -> Fixture:
     uids = [m.uid for m in miners if m.uid is not None]
     if len(set(uids)) != len(uids):
         raise FixtureError("fixture.miners: duplicate uid")
+    zero_pay = frozenset()
+    if ZERO_PAY_FIELD in data:
+        value = data[ZERO_PAY_FIELD]
+        if (
+            not isinstance(value, list)
+            or not value
+            or any(type(u) is not int or u < 0 for u in value)
+            or value != sorted(set(value))
+            or not set(value) <= set(uids)
+        ):
+            raise FixtureError(
+                f"fixture.{ZERO_PAY_FIELD}: expected a non-empty ascending list of seated uids"
+            )
+        zero_pay = frozenset(value)
     return Fixture(
         name=name,
         day_epoch_ts=_int_field(data["dayEpochTs"], "fixture.dayEpochTs"),
         eval_day=eval_day,
         dials=dials,
         miners=miners,
+        zero_pay_uids=zero_pay,
     )
 
 

@@ -105,6 +105,10 @@ def authorize(adapter, source, now):
     due, expiry = bounds(adapter, manifest["day"])
     if now < due:
         return  # today's daily score, not an outage refresh
+    from .pending_close import authorize_report
+    completion_expiry = authorize_report(adapter, source, now)
+    if completion_expiry is not None:
+        return completion_expiry
     if now >= expiry:
         raise PublicationStatusUnknown("points outage refresh expired after 24 hours")
     path = Path(adapter._submitted_record_dir) / "points-outage.json"

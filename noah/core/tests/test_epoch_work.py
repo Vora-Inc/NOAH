@@ -65,8 +65,10 @@ class EpochClient(Client):
         return result
 
 
-def ready(tmp_path):
+def ready(tmp_path, *, initial_block=None):
     a, client = adapter(tmp_path, EpochClient())
+    if initial_block is not None:
+        client.block = client.finalized_head = initial_block
     a.day_anchor_ts = 0
     a.runner_chain.genesis_hash = lambda: "genesis"
     a.runner_chain.block_timestamp = lambda h: 86400 + h
@@ -434,6 +436,88 @@ def test_midnight_refresh_does_not_exempt_unknown_or_invalid_evidence(tmp_path, 
     with pytest.raises(PublicationStatusUnknown, match="unattributed direct"):
         a._already_published_direct(201)
     assert len(c.calls) == 2
+    assert not (tmp_path / "scores/day-1.submitted.json").exists()
+
+
+def late_daily(tmp_path):
+    # Real synthetic send/confirmation for day0 lands at202, after day1's
+    # end201. Keep the older receipt unchanged while preparing day1.
+    a, c = ready(tmp_path, initial_block=201)
+    c.block = c.finalized_head = 203
+    a._day_window = lambda height: (1, 100, 201)
+    return a, c
+
+
+def test_verified_older_late_daily_is_not_the_next_days_publication(tmp_path):
+    a, c = late_daily(tmp_path)
+    path = tmp_path / "scores/day-0.submitted.json"
+    before = path.read_bytes()
+    # Unrelated historical formats cannot be mistaken for the matching block.
+    (tmp_path / "scores/day-999.submitted.json").write_text('{"day":999}')
+    assert a._already_published_direct(201) is False
+    assert len(c.calls) == 1
+    a._calculation_reference = retain(
+        a._submitted_record_dir,
+        fixture={"schema": "noah-fixture/6", "evalDay": 1},
+        agreed_text=json.dumps({"schema": "noah-score-output/6", "evalDay": 1,
+                               "weightsU16": {str(k): v for k, v in VECTOR.items()}}),
+        vector=VECTOR,
+        context={"day": 1, "height": 201, "netuid": 82, "genesis_hash": "genesis",
+                 "ark_address": a.ark_coldkey},
+    )
+    a.publish_direct(VECTOR, 201)
+    assert len(c.calls) == 2
+    assert path.read_bytes() == before
+    assert a._already_published_direct(201) is True
+    with pytest.raises(PublicationRefused, match="already confirmed"):
+        a.publish_direct(VECTOR, 201)
+    assert len(c.calls) == 2
+
+
+@pytest.mark.parametrize("damage", [
+    "missing_receipt", "changed_identity", "changed_vector", "changed_calculation",
+    "changed_record_block", "changed_hash", "same_day", "future_day", "refresh",
+    "successor", "second_transaction", "other_mechanism", "missing_event_index",
+    "record_day",
+])
+def test_late_daily_attribution_refuses_unknown_or_damaged_evidence(tmp_path, damage):
+    a, c = late_daily(tmp_path)
+    path = tmp_path / "scores/day-0.submitted.json"
+    record = json.loads(path.read_text())
+    marker = record["direct_intent"]
+    if damage == "missing_receipt":
+        path.unlink()
+    elif damage == "changed_identity":
+        marker["hotkey"] = "other"
+    elif damage == "changed_vector":
+        marker["vector"]["3"] = 29999
+    elif damage == "changed_calculation":
+        (tmp_path / "scores" / marker["calculation_evidence"]["path"]).write_text("{}")
+    elif damage == "changed_record_block":
+        record["block"] = 203
+    elif damage == "changed_hash":
+        marker["result"]["block_hash"] = "0xwrong"
+    elif damage in ("same_day", "future_day"):
+        marker["day"] = 1 if damage == "same_day" else 2
+    elif damage == "refresh":
+        marker["refresh_epoch"] = 200
+    elif damage == "successor":
+        marker["successor_kind"] = "burn-zero"
+    elif damage == "second_transaction":
+        c.blocks[202]["events"].append(event("SubtensorModule", "WeightsSet", [82, 0], 3))
+    elif damage == "other_mechanism":
+        c.blocks[202]["events"].append(event("SubtensorModule", "WeightsSet", [4178, 0], 3))
+    elif damage == "missing_event_index":
+        c.blocks[202]["events"].append({"event": {
+            "module_id": "SubtensorModule", "event_id": "WeightsSet", "attributes": [82, 0]}})
+    elif damage == "record_day":
+        record["day"] = 1
+    if path.exists():
+        path.write_text(json.dumps(record))
+    with pytest.raises(PublicationStatusUnknown, match="unattributed direct"):
+        a._already_published_direct(201)
+    assert len(c.calls) == 1
+    assert a._publish_intent.load() is None
     assert not (tmp_path / "scores/day-1.submitted.json").exists()
 
 

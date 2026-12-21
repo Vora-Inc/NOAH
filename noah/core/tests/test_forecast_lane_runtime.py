@@ -101,8 +101,9 @@ def state(tmp_path_factory):
     return root
 
 
-def points(state, day, roster=ROSTER):
-    return forecast_runtime.points_for_day(state, day=day, day_anchor_ts=ANCHOR, roster=roster)
+def points(state, day, roster=ROSTER, history_start=None):
+    return forecast_runtime.points_for_day(state, day=day, day_anchor_ts=ANCHOR, roster=roster,
+                                           history_start=history_start)
 
 
 def test_first_paid_day_is_day_14_and_rounds_resolve_eight_days_after_their_date(state):
@@ -382,3 +383,83 @@ def test_lane_off_configure_never_imports_the_private_forecast_modules(monkeypat
     runtime.configure(a, SimpleNamespace(report_gate_enabled=False))
     assert a.forecast_lane_enabled is False and a.report_gate_enabled is False
     assert runtime.forecast_points_for(a, 0) is None
+
+
+# ------------------------- policy /8: forecast history starts at registration --
+
+def test_a_seat_registered_on_or_after_the_switch_day_restarts_its_forecast_history():
+    # Switch day 1368: UID 4 registered before it and keeps its history; UID 9
+    # registered on it and UID 0 after it, so both restart at their own day.
+    fixture = {"miners": [{"uid": 4}, {"uid": 9}, {"uid": 0}, {"uid": None}],
+               "pointsMaintenanceDepositDay": 1368,
+               "pointsCurrentRegistrationDays": {"4": 1367, "9": 1368, "0": 1370}}
+    assert forecast_runtime.history_starts(fixture, 1375) == {9: 1368, 0: 1370}
+    assert forecast_runtime.history_starts({"miners": [{"uid": 4}]}, 1375) == {}
+
+
+@pytest.mark.parametrize("fields", [
+    {"pointsMaintenanceDepositDay": 1368},
+    {"pointsCurrentRegistrationDays": {"4": 1368, "9": 1368}},
+    {"pointsMaintenanceDepositDay": 1368, "pointsCurrentRegistrationDays": {"4": 1368}},
+    {"pointsMaintenanceDepositDay": 1368, "pointsCurrentRegistrationDays": {"4": 1368, "9": 1376}},
+    {"pointsMaintenanceDepositDay": "1368", "pointsCurrentRegistrationDays": {"4": 1368, "9": 1368}},
+])
+def test_malformed_registration_fields_are_refused(fields):
+    with pytest.raises(ValueError):
+        forecast_runtime.history_starts({"miners": [{"uid": 4}, {"uid": 9}], **fields}, 1375)
+
+
+def test_a_re_registered_seat_gets_no_credit_for_rounds_before_its_registration(state):
+    got, status = points(state, 14)                             # rounds 0..6
+    assert set(got) == {4, 9} and got[4] > got[9]
+    # UID 4 (hotkey A) re-registered on day 3: rounds 0..2 are not its own.
+    fresh, fresh_status = points(state, 14, history_start={4: 3})
+    assert set(fresh) == {9} and fresh_status["result"] == "ready"
+    assert fresh_status["round_dates"] == status["round_dates"]
+    # A no longer sets the best edge, so B is measured against itself.
+    assert fresh[9] >= got[9] and fresh_status["best_edge_micronats"] < status["best_edge_micronats"]
+    # Its registration day belongs to it: a start on round 0's own day changes nothing.
+    assert points(state, 14, history_start={4: 0}) == (got, status)
+
+
+def test_a_seat_registered_before_the_switch_day_keeps_its_forecast_history(state):
+    got, status = points(state, 14)
+    fixture = {"miners": [{"uid": 4}, {"uid": 9}, {"uid": 0}],
+               "pointsMaintenanceDepositDay": 5,
+               "pointsCurrentRegistrationDays": {"4": 3, "9": 6, "0": 0}}
+    starts = forecast_runtime.history_starts(fixture, 14)
+    assert starts == {9: 6}
+    kept, _ = points(state, 14, history_start=starts)
+    assert set(kept) == {4} and kept[4] == got[4]
+
+
+def test_restarted_history_is_paid_once_the_whole_window_follows_registration(tmp_path):
+    f.build_state(tmp_path, 10, {A: lambda day: 0, B: lambda day: 3_000})
+    starts = {9: 3}
+    assert 9 not in points(tmp_path, 16, history_start=starts)[0]   # rounds 2..8 include round 2
+    paid, status = points(tmp_path, 17, history_start=starts)       # rounds 3..9
+    assert status["result"] == "ready" and set(paid) == {4, 9}
+    assert paid == points(tmp_path, 17)[0]
+
+
+def test_provider_reads_registration_days_from_the_day_calculation(state, monkeypatch):
+    request, result, score, submission = scored("young")
+    score = copy.deepcopy(score)
+    uids = [row["uid"] for row in score["miners"]]
+    fixture = {"miners": [{"uid": uid} for uid in uids], "pointsMaintenanceDepositDay": 2,
+               "pointsCurrentRegistrationDays": {str(uids[0]): 3, str(uids[1]): 1, str(uids[2]): 0}}
+    manifest = {"day": 14, "height": 900}
+    monkeypatch.setattr(forecast_runtime, "verify", lambda root, reference: manifest)
+    monkeypatch.setattr(forecast_runtime, "artifact",
+                        lambda root, m, name: fixture if name == "fixture" else score)
+    hotkeys = {uids[0]: address_of(bytes.fromhex(A)), uids[1]: address_of(bytes.fromhex(B)),
+               uids[2]: address_of(bytes.fromhex(OWNER))}
+    a = SimpleNamespace(_submitted_record_dir=state, _calculation_reference={"path": "x"}, day_anchor_ts=ANCHOR,
+                        fixture_hotkeys=lambda height: hotkeys, owner_uids=lambda: [uids[2]])
+    forecast_runtime.configure(a, SimpleNamespace(forecast_lane_enabled=True))
+    got = a.forecast_points_provider(14)                          # A restarted on day 3; B kept history
+    assert set(got) == {uids[1]} and a.forecast_points_status["result"] == "ready"
+    fixture["pointsCurrentRegistrationDays"] = {str(uids[0]): 3}  # wrong uid set
+    assert a.forecast_points_provider(14) is None
+    assert a.forecast_points_status == {"schema": "noah.forecast.points-status/1", "day": 14, "result": "refused",
+                                        "reason": "registration days unavailable (ValueError)"}

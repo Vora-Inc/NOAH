@@ -17,7 +17,8 @@ from datetime import date, datetime, timezone
 
 SCHEMA = "noah.forecast.round.v1"
 TRUTH_VERSION = "noah-emission-share-v1"
-BASELINE_VERSION = "spot-only-integer-v1"
+LEGACY_BASELINE_VERSION = "spot-only-integer-v1"
+BASELINE_VERSION = "spot-only-no-burn-integer-v2"
 ELIGIBILITY_POLICY = "noah-forecast-eligible-v1"
 HORIZON_BLOCKS = 50_400
 REVEAL_WINDOW_BLOCKS = 7_200
@@ -74,7 +75,7 @@ def validate_round(document) -> None:
         raise ValueError("reveal window")
     if (
         document["truth_version"] != TRUTH_VERSION
-        or document["baseline_version"] != BASELINE_VERSION
+        or document["baseline_version"] not in (LEGACY_BASELINE_VERSION, BASELINE_VERSION)
         or document["eligibility_policy_version"] != ELIGIBILITY_POLICY
     ):
         raise ValueError("forecast version")

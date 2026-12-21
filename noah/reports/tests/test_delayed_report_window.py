@@ -53,9 +53,9 @@ def test_shared_window_identity_and_independent_budgets_unchanged(original):
     assert not eligible(request)
     budget=budget_for_request(original)
     try:
-        assert budget.max_calls==200000 and budget.total_limit==768*1024**2
+        assert budget.max_calls==200000 and budget.total_limit==1280*1024**2
         assert 3599<budget.remaining()<=3600
-        assert SHARED_LIMITS.total_bytes==384*1024**2 and SHARED_LIMITS.total_expanded_bytes==768*1024**2
+        assert SHARED_LIMITS.total_bytes==512*1024**2 and SHARED_LIMITS.total_expanded_bytes==1280*1024**2
         assert ANCESTRY_LIMIT==10000
     finally:budget.close()
 

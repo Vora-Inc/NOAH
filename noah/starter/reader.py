@@ -116,10 +116,15 @@ def current_input(adapter, source_reference, head):
             raise Refusal("intraday collection range, identity or finalized hashes do not match")
         # Include departed hotkeys and all earlier owners. SQL SUM can overflow;
         # Python integers preserve the complete lifetime total without truncation.
+        # Coldkey-swap lineage recorded with the scored calculation folds each
+        # payment into the coldkey that now carries its history.
+        lineage = _calculation_lineage(context)
         totals = {}
-        for cold, hot, amount in store._conn.execute(
-            "SELECT coldkey,hotkey,amount_rao FROM attributed_pay WHERE block<=?", (head,)
+        for cold, hot, amount, block in store._conn.execute(
+            "SELECT coldkey,hotkey,amount_rao,block FROM attributed_pay WHERE block<=?", (head,)
         ):
+            if lineage:
+                cold = lineage.owner_at(cold, block) or cold
             totals[cold, hot] = totals.get((cold, hot), 0) + amount
     finally:
         store.close()
@@ -177,5 +182,16 @@ def current_input(adapter, source_reference, head):
             ],
         ),
     )
+    if lineage:
+        raw["coldkeyLineage"] = lineage.evidence()["lineages"]
     from ..core.report_runtime import starter_input
     return starter_input(adapter, source_reference, raw)
+
+
+def _calculation_lineage(context):
+    document = context.get("coldkey_lineage")
+    if not document or not document.get("lineages"):
+        return None
+    from ..chain.coldkey_lineage import Lineage
+
+    return Lineage.from_evidence(document)

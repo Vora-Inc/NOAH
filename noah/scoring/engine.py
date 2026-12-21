@@ -8,7 +8,7 @@ normalization. The engine does not fetch chain state or sign transactions."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..standard.multiplier import multiplier
 from .constants import FP_SCALE, SLOT_FP
@@ -183,10 +183,17 @@ def _output_order(r: MinerResult) -> tuple:
     return (0, r.uid, r.coldkey)
 
 
+def zero_paid(r: MinerResult, fx: Fixture) -> MinerResult:
+    """A seat the fixture names for zero pay scores as if its door were shut."""
+    if r.uid is None or r.uid not in fx.zero_pay_uids:
+        return r
+    return replace(r, door_open=False, score_fp=0, pay_weight_fp=0)
+
+
 def score_fixture(fx: Fixture) -> dict:
     """Compute one ``noah-score-output/6`` object for a parsed fixture."""
     results = sorted(
-        (score_miner(m, fx.dials, fx.eval_day) for m in fx.miners),
+        (zero_paid(score_miner(m, fx.dials, fx.eval_day), fx) for m in fx.miners),
         key=_output_order,
     )
     x_by_uid = {r.uid: r.pay_weight_fp for r in results if r.uid is not None}

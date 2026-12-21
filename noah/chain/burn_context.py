@@ -77,8 +77,9 @@ def validate(evidence):
 def read(rpc, block, block_hash, netuid):
     """Read one finalized pin; rpc returns bare results and raises on errors.
 
-    Each independent reader performs its own reads. This intentionally does not
-    cache state or metadata: burn checks occur only for nonzero burn publication.
+    Each independent reader performs its own reads. Burn state is never cached.
+    Metadata may come from the local runtime metadata cache, keyed by genesis and
+    runtime code hash, only when the saved copy hashes to the reviewed hash.
     """
     key = storage_key(netuid)
     require(type(block) is int and block > 0)
@@ -98,7 +99,11 @@ def read(rpc, block, block_hash, netuid):
     # Use the existing strict Option<Vec<V15>> framing parser, adapting only
     # its synchronous response envelope. No SDK query/default path is involved.
     connection = SimpleNamespace(rpc_request=lambda method, params: {'result': rpc(method, params)})
-    metadata = token.explicit_metadata(connection, block_hash)
+    from .metadata_cache import approved_metadata
+
+    metadata = approved_metadata(
+        genesis, code, metadata_sha, lambda: token.explicit_metadata(connection, block_hash)
+    )
     require(sha256(metadata).hexdigest() == metadata_sha,
             'effective Burn metadata declaration/default is not reviewed')
     def raw_value():

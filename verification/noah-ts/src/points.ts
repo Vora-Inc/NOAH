@@ -6,6 +6,12 @@ import { quantizeWeights } from './pay.ts';
 import { verifyEmaFixture } from './ema_proof.ts';
 import { canonicalJson } from './canonical.ts';
 const Q=1000000n;
+// Above-the-line streak deposit (decided Dec 19, 2026). From the start day
+// recorded in the fixture (pointsAnyDepositStreakFromDay) on, a seat whose
+// lifetime contributions, including pre-switch SN82 NOAH, reach 10% of
+// lifetime earnings keeps its streak with any deposit that day greater than
+// zero, instead of 1 NOAH. Below that line V2.3 is unchanged. No field keeps
+// every day on V2.3.
 const min=(a:bigint,b:bigint)=>a<b?a:b;
 const max=(a:bigint,b:bigint)=>a>b?a:b;
 // Ordinary maturity curve, and the policy /8 missed-day cut: the most qualified
@@ -56,8 +62,44 @@ function reconcileReceipts(input:any, rows:any[]):void{
   if(Number(day)>cutoff&&BigInt(value.foreignDepositNoahEquivRao)!==(totals.get(JSON.stringify([i,Number(day)]))??0n))throw new Error('foreign total differs from dispositions');
  }});
 }
+// Coldkey-swap lineage (twin of noah/points/swap_lineage.py): the fixture is
+// already folded into current coldkeys; check the stated fold independently.
+// A coldkey may return to a lineage (reverse swap) or own its own rows outside
+// its tenures, but one coldkey's tenures never overlap.
+function swapLineage(input:any):void{
+ const L=input.pointsColdkeyLineage;
+ if(!Array.isArray(L)||L.length===0)throw new Error('coldkey lineage must be a non-empty list');
+ const addr=/^[1-9A-HJ-NP-Za-km-z]{47,49}$/;
+ const whole=(v:any)=>Number.isSafeInteger(v)&&v>=0;
+ const keys=(x:any,names:string[])=>x!==null&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).sort().join(',')===[...names].sort().join(',');
+ const tenures=new Map<string,[number,number][]>(),order:string[]=[];
+ for(const e of L){
+  if(!keys(e,['coldkey','members']))throw new Error('invalid coldkey lineage entry');
+  if(typeof e.coldkey!=='string'||!addr.test(e.coldkey))throw new Error('invalid coldkey lineage identity');
+  if(!Array.isArray(e.members)||e.members.length<2)throw new Error('coldkey lineage needs at least two members');
+  order.push(e.coldkey);
+  let previous:[string,any]|null=null;
+  e.members.forEach((m:any,i:number)=>{
+   if(!keys(m,['coldkey','fromBlock','untilBlock']))throw new Error('invalid coldkey lineage member');
+   if(typeof m.coldkey!=='string'||!addr.test(m.coldkey))throw new Error('invalid coldkey lineage member');
+   if(previous!==null&&(m.coldkey===previous[0]||m.fromBlock!==previous[1]))throw new Error('coldkey lineage tenures are not contiguous');
+   if(!whole(m.fromBlock))throw new Error('invalid coldkey lineage tenure');
+   if(i===e.members.length-1){if(m.untilBlock!==null||m.coldkey!==e.coldkey)throw new Error('coldkey lineage must end at its current coldkey');}
+   else if(!whole(m.untilBlock)||m.untilBlock<=m.fromBlock)throw new Error('invalid coldkey lineage tenure');
+   const spans=tenures.get(m.coldkey)??[];spans.push([m.fromBlock,m.untilBlock===null?2**53:m.untilBlock]);tenures.set(m.coldkey,spans);
+   previous=[m.coldkey,m.untilBlock];
+  });
+ }
+ const sorted=[...order].sort((a,b)=>a<b?-1:a>b?1:0);
+ if(order.some((c,i)=>c!==sorted[i])||new Set(order).size!==order.length)throw new Error('coldkey lineages must be sorted by current coldkey');
+ for(const spans of tenures.values()){
+  spans.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  for(let i=1;i<spans.length;i++)if(spans[i][0]<spans[i-1][1])throw new Error('coldkey lineage tenures overlap');
+ }
+}
 export function evaluatePoints(text:string){
  const input=parseStrict(text) as Record<string, any>;
+ if(Object.hasOwn(input,'pointsColdkeyLineage'))swapLineage(input);
  const ordinary=Object.hasOwn(input,'pointsRules');
  if(ordinary&&input.schema!=='noah-points-fixture/3')throw new Error('ordinary onboarding requires points fixture schema /3');
  const switchDay=Object.hasOwn(input,'pointsNoahCreditSwitchDay')?input.pointsNoahCreditSwitchDay:null;
@@ -71,12 +113,15 @@ export function evaluatePoints(text:string){
  // Policy /8 always names every live seat's current registration day.
  if(Object.hasOwn(input,'pointsCurrentRegistrationDays')!==(maintenanceDay!==null))throw new Error('maintenance deposit requires current registration days');
  if(Object.hasOwn(input,'pointsForecastCommits')!==(maintenanceDay!==null))throw new Error('maintenance deposit requires forecast commits');
+ const anyDepositFromDay:bigint|null=Object.hasOwn(input,'pointsAnyDepositStreakFromDay')?input.pointsAnyDepositStreakFromDay:null;
+ if(anyDepositFromDay!==null&&(!Number.isSafeInteger(anyDepositFromDay)||anyDepositFromDay<0))throw new Error('invalid any-deposit streak start day');
+ if(anyDepositFromDay!==null&&maintenanceDay===null)throw new Error('any-deposit streak requires the maintenance deposit');
  const rules={base:20,contribution:40,target:50,bonusAt:75,maturityStart:1,maturityDays:90,maturityCurve:2,consistency:40,consistencyDays:30,consistencyCurve:2,debtKeep:50,debtZero:2};
  if(ordinary&&canonicalJson(input.pointsRules)!==canonicalJson(rules))throw new Error('unsupported ordinary onboarding rules');
  const excluded=ordinary?input.pointsExcludedUids:[];
  if(!Array.isArray(excluded)||excluded.some((u:any)=>!Number.isSafeInteger(u)||u<0)||new Set(excluded).size!==excluded.length||excluded.some((u:number,i:number)=>i>0&&u<=excluded[i-1]))throw new Error('invalid owner exclusions');
  if(!ordinary&&Object.hasOwn(input,'pointsExcludedUids'))throw new Error('owner exclusions require ordinary onboarding');
- const clean={...input};delete clean.pointsRules;delete clean.pointsExcludedUids;delete clean.pointsNoahCreditSwitchDay;delete clean.pointsObligationSwitchDay;delete clean.pointsPredecessorMode;delete clean.pointsMaintenanceDepositDay;delete clean.pointsCurrentRegistrationDays;delete clean.pointsForecastCommits;delete clean.pointsMigration;delete clean.pointsReceipts;delete clean.pointsHotkeys;delete clean.pointsOwners;
+ const clean={...input};delete clean.pointsRules;delete clean.pointsExcludedUids;delete clean.pointsNoahCreditSwitchDay;delete clean.pointsObligationSwitchDay;delete clean.pointsPredecessorMode;delete clean.pointsMaintenanceDepositDay;delete clean.pointsCurrentRegistrationDays;delete clean.pointsForecastCommits;delete clean.pointsMigration;delete clean.pointsReceipts;delete clean.pointsHotkeys;delete clean.pointsOwners;delete clean.pointsColdkeyLineage;delete clean.pointsAnyDepositStreakFromDay;
  const ema=input.schema==='noah-points-fixture/3';
  const amended=ema||input.schema==='noah-points-fixture/2';
  if(!ema&&['pointsPricing','pointsPricingBoundary'].some(k=>Object.hasOwn(input,k)))throw new Error('old policy cannot carry EMA pricing');
@@ -157,12 +202,14 @@ export function evaluatePoints(text:string){
    if(need>0n||(qualified===0n&&oldBalance<0n&&earned>0n))qualified++;
    // Maintenance deposit (policy /8): at 10% lifetime contribution, including
    // pre-switch SN82 NOAH, a 1 NOAH-equivalent deposit keeps the streak.
-   const maintained=maintenanceAt!==null&&day>=maintenanceAt&&earned>0n&&10n*(contributed+noahBefore)>=earned&&credit>=1000000000n;
+   const anyDeposit=anyDepositFromDay!==null&&maintenanceAt!==null&&day>=maintenanceAt&&day>=BigInt(anyDepositFromDay);
+   const aboveLine=maintenanceAt!==null&&day>=maintenanceAt&&earned>0n&&10n*(contributed+noahBefore)>=earned;
+   const maintained=aboveLine&&(anyDeposit?credit>0n:credit>=1000000000n);
    if(oldBalance<0n)streak=need>0n&&credit>=need?1n:0n;else if(need>0n)streak=credit>=need||maintained?streak+1n:0n;
    if(required){
     // A real deposit that day: 1 NOAH-equivalent when nothing is due, the full
     // obligation on a catch-up day, otherwise the V2.3 streak test. Prepaid never counts.
-    const depositMet=need===0n?credit>=1000000000n:oldBalance<0n?credit>=need:credit>=need||maintained;
+    const depositMet=need===0n?(anyDeposit&&aboveLine?credit>0n:credit>=1000000000n):oldBalance<0n?credit>=need:credit>=need||maintained;
     if(commits![Number(day-maintenanceAt!)]===0||!depositMet)qualified=cutQualified(oldMaturity);
    }
    bonus=earned>0n?min(20n*Q,max(0n,80n*Q*contributed/earned-40n*Q)):0n;
@@ -172,9 +219,10 @@ export function evaluatePoints(text:string){
    points=((ordinary?20n:40n)*Q+bonus+consistency)*maturity/Q;last=points;
   }
   if(restart===null&&f.evalDay===cutoff&&balances.has(m.uid!))balance=balances.get(m.uid!)!;
-  if(excluded.includes(m.uid)){points=0n;last=0n;}
+  const zeroPay=f.zeroPayUids.has(m.uid!);
+  if(excluded.includes(m.uid)||zeroPay){points=0n;last=0n;}
   scores.set(m.uid!,points);
-  return {uid:m.uid!,coldkey:m.coldkey,scoreFp:points*1000n,baseFp:points*1000n,payWeightFp:points*1000n,pciFp:earned>0n?contributed*1000000000n/earned:0n,doorOpen:true,state:{earned,contributed,balance,streak,qualified,missed,points,last_compliant:last,contribution:bonus,consistency,baseline:(ordinary?20n:40n)*Q,maturity}};
+  return {uid:m.uid!,coldkey:m.coldkey,scoreFp:points*1000n,baseFp:points*1000n,payWeightFp:points*1000n,pciFp:earned>0n?contributed*1000000000n/earned:0n,doorOpen:!zeroPay,state:{earned,contributed,balance,streak,qualified,missed,points,last_compliant:last,contribution:bonus,consistency,baseline:(ordinary?20n:40n)*Q,maturity}};
  }).sort((a,b)=>a.uid-b.uid);
  return {schema:ema?'noah-points-output/3':amended?'noah-points-output/2':'noah-points-output/1',...(amended?{receiptDispositions:dispositions}:{}),...(ema?{pricingReferences:input.pointsPricing,pricingBoundary:input.pointsPricingBoundary}:{}),policy:maintenanceDay!==null&&f.evalDay>=BigInt(maintenanceDay)?'noah-points-204040-90d-no-pool/8':obligationDay!==null&&f.evalDay>=BigInt(obligationDay)?'noah-points-204040-90d-no-pool/7':switchDay!==null&&f.evalDay>=BigInt(switchDay)?'noah-points-204040-90d-no-pool/6':ordinary?'noah-points-204040-90d-no-pool/5':ema?'noah-points-402040-30d/4':amended?'noah-points-402040-30d/3':'noah-points-402040-30d/2',fixture:f.name,evalDay:Number(f.evalDay),miners,weightsU16:Object.fromEntries(quantizeWeights(scores).weights)};
 }

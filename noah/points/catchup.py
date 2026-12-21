@@ -176,6 +176,9 @@ def record_accounted(adapter, height):
     latest = (stamp - adapter.day_anchor_ts) // 86400 - 1
     if manifest["day"] >= latest:
         return None
+    from .pending_close import may_complete
+    if may_complete(adapter, ref, stamp):
+        return None
     require(
         adapter.publish_mode == "direct"
         and adapter._publish_intent is not None

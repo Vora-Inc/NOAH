@@ -251,6 +251,13 @@ class AgreeingChain:
         wanted = tuple(hotkeys)
         return self._agreed("owner", block, lambda client: client.hotkey_owners(wanted, block))
 
+    def coldkey_lineage(self, coldkeys, block):
+        """``ColdkeyRoot``/``ColdkeySuccessor`` per coldkey, agreed as one map."""
+        wanted = tuple(coldkeys)
+        return self._agreed(
+            "coldkeyLineage", block, lambda client: client.coldkey_lineage(wanted, block)
+        )
+
     def subnet_owner(self, block):
         return self._agreed("subnetOwner", block, lambda client: client.subnet_owner(block))
 

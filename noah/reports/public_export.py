@@ -296,11 +296,21 @@ def project_verified_round(artifact, summary, *, request, request_sha256, publis
             validate_request(request)
         except (ValueError, TypeError, KeyError) as exc:
             raise PublicExportError("report public export: invalid assignment request") from exc
-        assigned = {(row["hotkey"], row["coldkey"], row["registration_block"])
-                    for row in request["assignments"]
-                    if contract["reported_netuid"] in row["targets"]}
-        # A UID can move; hotkey, owner and registration block bind the incarnation.
-        counted_members = {member for member in members if member[1:] in assigned}
+        from .assignments import assignment_row_for_request, uid_matching
+
+        if uid_matching(request):
+            counted_members = set()
+            for member in members:
+                seat = dict(zip(('uid', 'hotkey', 'coldkey', 'registration_block'), member))
+                row = assignment_row_for_request(request, seat)
+                if row is not None and contract['reported_netuid'] in row['targets']:
+                    counted_members.add(member)
+        else:
+            # Frozen unversioned requests retain the original projection too.
+            assigned = {(row['hotkey'], row['coldkey'], row['registration_block'])
+                        for row in request['assignments']
+                        if contract['reported_netuid'] in row['targets']}
+            counted_members = {member for member in members if member[1:] in assigned}
     counts = dict.fromkeys(COUNT_KEYS, 0)
     for row in rows:
         status, reason = row.get("status"), row.get("reason")

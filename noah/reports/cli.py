@@ -84,6 +84,7 @@ def parser():
     adjudicate = checks.add_parser("adjudicate", help="collect and independently reconstruct both readers; never publish")
     adjudicate.add_argument("--invocation", "--request", dest="invocation", type=Path, required=True)
     adjudicate.add_argument("--output", "--out", dest="output", type=Path, required=True, help="new private evidence directory")
+    adjudicate.add_argument("--parallel-readers", action="store_true", help="isolated shared-window collectors with one aggregate budget (Linux)")
     replay = checks.add_parser("adjudicate-verify", help="offline reconstruct externally pinned report package")
     replay.add_argument("--request", type=Path, required=True, help="frozen semantic request JSON")
     replay.add_argument("--package", type=Path, required=True)
@@ -368,7 +369,7 @@ def execute(args):
     if args.action == "adjudicate":
         from .adjudication_contract import load_invocation
         from .adjudication import adjudicate
-        emit(adjudicate(load_invocation(args.invocation), args.output))
+        emit(adjudicate(load_invocation(args.invocation), args.output, parallel=args.parallel_readers))
         return 0
     if args.action == "adjudicate-verify":
         from .adjudication_contract import strict_json, MAX_REQUEST_BYTES

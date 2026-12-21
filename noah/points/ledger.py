@@ -63,15 +63,35 @@ ORDINARY_BONUS_CURVES = {5000: V6_BONUS_CURVE, 1000: V2_2_BONUS_CURVE}
 # streak once lifetime contributions reach 10% of lifetime earnings.
 MAINTENANCE_MINIMUM_RAO = R
 
+# Above-the-line streak deposit (decided Dec 19, 2026). From the start day
+# recorded in the fixture (``pointsAnyDepositStreakFromDay``) on, a seat whose
+# lifetime contributions, including pre-switch SN82 NOAH, reach 10% of lifetime
+# earnings keeps its streak with any deposit that day greater than zero,
+# instead of 1 NOAH. Below that line the V2.3 rule is unchanged.
 
-def daily_deposit_met(start, due, deposit, covered):
+
+def _above_lifetime_line(state, earned, contributed, old_noah):
+    """Lifetime contributions, including pre-switch NOAH, reach 10% of lifetime earnings."""
+    return earned > 0 and 10 * (contributed + old_noah) >= earned
+
+
+def daily_deposit_met(
+    start, due, deposit, covered, any_deposit_above_line=False, *, above_line=False
+):
     """Policy /8 daily deposit part: a real deposit made that day.
 
     Nothing due: at least ``MAINTENANCE_MINIMUM_RAO``. A catch-up day: the full
     obligation. Otherwise the existing V2.3 streak test (the full obligation, or
     the maintenance deposit at the 10% line). Prepaid balance never counts.
+
+    With ``any_deposit_above_line`` (the Dec 19, 2026 rule, only on days from
+    its start day), a nothing-due day needs any deposit greater than zero when
+    the seat is at or above the 10% lifetime line, and 1 NOAH below it.
+    ``covered`` is then already the new streak test. A catch-up day is unchanged.
     """
     if due == 0:
+        if any_deposit_above_line and above_line:
+            return deposit > 0
         return deposit >= MAINTENANCE_MINIMUM_RAO
     if start.balance < 0:
         return deposit >= due
@@ -79,7 +99,7 @@ def daily_deposit_met(start, due, deposit, covered):
 
 
 def settle(start, earned, deposit, *, rules=None, obligation_bps=5000, maintenance_old_noah=None,
-           daily_requirement=None):
+           daily_requirement=None, any_deposit_above_line=False):
     """One complete UTC day. earned is yesterday's eligible earned NOAH.
 
     Same-day native and accepted foreign credits are summed once as deposit.
@@ -104,6 +124,15 @@ def settle(start, earned, deposit, *, rules=None, obligation_bps=5000, maintenan
     deposit part is ``daily_deposit_met``. A day missing either part, and every
     debt day, moves the seat back along the maturity curve to at most 80% of its
     maturity before the day (``cut_qualified``) and is scored at that maturity.
+
+    ``any_deposit_above_line`` is False on every day before the Dec 19, 2026
+    rule's start day, which keeps those days unchanged. When True, a seat at or
+    above the 10% lifetime line keeps its streak with any deposit that day
+    greater than zero. Below the line the V2.3 streak test is unchanged, so a
+    deposit below the full obligation breaks the streak. The daily 10%
+    obligation, balance, debt, catch-up day and bonus curve are unchanged, so a
+    deposit smaller than the obligation keeps the streak only while prepaid
+    balance covers the rest.
     """
     if rules is not None:
         from .onboarding import validate
@@ -119,6 +148,13 @@ def settle(start, earned, deposit, *, rules=None, obligation_bps=5000, maintenan
         type(daily_requirement) is not bool or rules is None or maintenance_old_noah is None
     ):
         raise ValueError("daily requirement needs a maintenance deposit day under ordinary rules")
+    if any_deposit_above_line is not False and (
+        any_deposit_above_line is not True
+        or rules is None
+        or maintenance_old_noah is None
+        or obligation_bps != 1000
+    ):
+        raise ValueError("above-the-line any-deposit streak needs a 10% maintenance deposit day")
     due = earned * obligation_bps // 10000
     total_earned = start.earned + earned
     total_deposits = start.contributed + deposit
@@ -150,8 +186,11 @@ def settle(start, earned, deposit, *, rules=None, obligation_bps=5000, maintenan
         covered = (
             total_earned > 0
             and 10 * (total_deposits + maintenance_old_noah) >= total_earned
-            and deposit >= MAINTENANCE_MINIMUM_RAO
+            and deposit >= (1 if any_deposit_above_line else MAINTENANCE_MINIMUM_RAO)
         )
+    above_line = maintenance_old_noah is not None and _above_lifetime_line(
+        start, total_earned, total_deposits, maintenance_old_noah
+    )
     streak = (
         int(due > 0 and deposit >= due)
         if start.balance < 0
@@ -168,7 +207,10 @@ def settle(start, earned, deposit, *, rules=None, obligation_bps=5000, maintenan
             else 0
         )
         if daily_requirement is not None and not (
-            daily_requirement and daily_deposit_met(start, due, deposit, covered)
+            daily_requirement
+            and daily_deposit_met(
+                start, due, deposit, covered, any_deposit_above_line, above_line=above_line
+            )
         ):
             qualified = cut_qualified(start.maturity)
         factor = ordinary_maturity(qualified)

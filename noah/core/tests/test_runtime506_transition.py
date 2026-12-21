@@ -145,6 +145,10 @@ def test_506_report_reader_binds_metadata_and_reports_capability(registry, monke
     install(path, sign(PREVIOUS, CANDIDATE), key)
     assert reader.qualified_runtime(506)
     monkeypatch.setattr(token_context, "explicit_metadata", lambda *_: b"meta\x0fold")
+    # The verified copy saved by the approved read is reused for the same code hash.
+    assert reader.qualified_runtime(506)
+    # With no saved copy, the node's metadata is downloaded and still not qualified.
+    monkeypatch.setenv("NOAH_RUNTIME_METADATA_CACHE", "")
     assert not reader.qualified_runtime(506)
 
 

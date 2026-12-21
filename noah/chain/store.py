@@ -201,6 +201,26 @@ def _validate_store_schema(conn, version):
                 expected[name] = list(model.execute(f'PRAGMA table_info("{name}")'))
         finally:
             model.close()
+    # Optional coldkey-swap record (noah.chain.coldkey_lineage): created by the
+    # first collection that records swaps. Validated exactly when present.
+    # The stored read tables are optional within that record.
+    if actual_names & {"coldkey_swap", "coldkey_swap_scan"}:
+        from .coldkey_lineage import SCHEMA as LINEAGE_SCHEMA
+
+        model = sqlite3.connect(":memory:")
+        try:
+            for statement in LINEAGE_SCHEMA:
+                model.execute(statement)
+            names = ["coldkey_swap", "coldkey_swap_scan"]
+            for optional in (
+                "coldkey_lineage_read", "coldkey_lineage_owner_read", "coldkey_lineage_seat_read"
+            ):
+                if optional in actual_names:
+                    names.append(optional)
+            for name in names:
+                expected[name] = list(model.execute(f'PRAGMA table_info("{name}")'))
+        finally:
+            model.close()
     if actual_names != set(expected):
         raise SchemaTooOld("store has an incomplete or unexpected schema; migration refused")
     for name, shape in expected.items():

@@ -144,7 +144,7 @@ def test_real_agreeing_reader_compares_whole_proof_not_effective_value_only():
         pair.burn_context(BLOCK, 82, expected_block_hash=PIN)
 
 
-def test_independently_reviewed_testnet483_tuple_accepts_absence():
+def test_independently_reviewed_testnet483_tuple_accepts_absence(monkeypatch):
     meta = gzip.decompress((Path(__file__).parent / 'fixtures/runtime483-v15.scale.gz').read_bytes())
     assert sha256(meta).hexdigest() == burn.REVIEWED[483][1]
     rpc = RPC()
@@ -156,6 +156,11 @@ def test_independently_reviewed_testnet483_tuple_accepts_absence():
     evidence = burn.read(rpc, BLOCK, PIN, 82)
     assert evidence['spec_version'] == 483 and evidence['raw'] is None
     rpc.overrides['state_call'] = FRAME  # Same storage layout is not the same proof.
+    # The verified copy saved by the first read is reused for the same code hash.
+    again = burn.read(rpc, BLOCK, PIN, 82)
+    assert again['spec_version'] == 483 and again['raw'] is None
+    # With no saved copy, the node's metadata is downloaded and still refused.
+    monkeypatch.setenv('NOAH_RUNTIME_METADATA_CACHE', '')
     with pytest.raises(Refusal):
         burn.read(rpc, BLOCK, PIN, 82)
 

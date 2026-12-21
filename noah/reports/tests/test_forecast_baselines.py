@@ -1,5 +1,8 @@
 """Carry baseline, spot-only roll-forward, and the carry-only gate fallback."""
 
+import json
+from pathlib import Path
+
 import pytest
 
 from noah.reports.forecast_baselines import baseline_pair, carry_baseline, daily_hurdle, roll_forward
@@ -65,3 +68,19 @@ def test_daily_hurdle_is_the_minimum_when_both_baselines_exist():
 def test_malformed_snapshot_still_fails_when_the_gate_itself_is_usable():
     with pytest.raises(ValueError):
         roll_forward({1: {"spot": -1, "burn": 0, "enabled": True, "eligible": True}}, 1, 1)
+
+
+@pytest.mark.parametrize("burn", [0, 1, 2**30, 2**32, 2**40])
+def test_miner_burn_never_changes_the_roll(burn):
+    subnets = {1: row(2000, burn=burn), 2: row(1000)}
+    assert roll_forward(subnets, 1, 1).ppm == {1: 750_000, 2: 250_000}
+
+
+def test_versioned_no_burn_golden_vectors():
+    from noah.reports.forecast_round import BASELINE_VERSION
+    vectors = json.loads((Path(__file__).parent / "fixtures/synthetic/forecast-roll-no-burn-v2.json").read_text())
+    assert vectors["baseline_version"] == BASELINE_VERSION
+    for case in vectors["cases"]:
+        rows = {int(n): row for n, row in case["subnets"].items()}
+        expected = {int(n): ppm for n, ppm in case["expected_ppm"].items()}
+        assert roll_forward(rows, case["rank"], case["exponent"]).ppm == expected, case["name"]
