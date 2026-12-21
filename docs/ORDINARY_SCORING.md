@@ -89,14 +89,20 @@ a miner on empty days.
 
 ### Maintenance Deposit
 
-**Maintenance Deposit.** SN82 NOAH you deposited before the switch to TAO and foreign alpha still counts. It no longer adds to points or bonuses, but it now counts toward your contribution history. Once your total contributions (your credited deposits plus pre-switch SN82 NOAH) reach 10% of your lifetime earnings, a daily deposit worth at least 1 NOAH, paid in TAO or foreign alpha, keeps your streak going. Your daily 10% obligation is still deducted from your prepaid balance, and points, bonuses and balances are calculated exactly as before. Below the 10% line, the full daily deposit is still required to keep the streak.
+**Maintenance Deposit.** SN82 NOAH you deposited before the switch to TAO and foreign alpha still counts toward the lifetime contribution line. Once your total contributions (your credited deposits plus pre-switch SN82 NOAH) reach 10% of your lifetime earnings, a positive credited deposit that day, paid in TAO or foreign alpha, keeps your streak going from the December 21, 2026 scoring day (1372). It must remain positive after conversion and integer rounding: at least one NOAH-equivalent rao. Your prepaid balance must still cover the full daily 10% obligation. Contribution credit, the obligation and balance arithmetic are unchanged. Below the 10% line, the full daily deposit is still required to keep the streak.
 
 For a seat registered on or after the V2.3 effective day, only deposits made from its registration day count here. See [Re-registration](#re-registration).
 
 V2.3 (`points-204040-v2-3`, policy/8, rule `maintenance-deposit-10-registration-start-daily-forecast-deposit/1`) adds this
 rule from December 17, 2026 at 00:00 UTC on Mainnet; earlier scoring days
 keep the V2.2 streak rule. The
-minimum is 1 NOAH-equivalent (1,000,000,000 rao), pinned in the policy. The
+original minimum is 1 NOAH-equivalent (1,000,000,000 rao), pinned in the policy,
+and remains the minimum for scoring days December 17–20. The December 21
+update records `pointsAnyDepositStreakFromDay=1372` in new scoring fixtures;
+later days retain that same first day. Fixtures without the field keep the
+original V2.3 rule, and earlier days are not rescored. At or above the lifetime
+line, the new positive-deposit test also applies on a day with no new obligation;
+below the line that day still needs 1 NOAH-equivalent for the daily requirement. The
 10% line uses the same end-of-day totals as the contribution bonus. A catch-up
 day still needs the full obligation, and a day that ends in debt still resets
 the streak.
