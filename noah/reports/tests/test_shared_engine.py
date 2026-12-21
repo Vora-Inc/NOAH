@@ -124,13 +124,13 @@ def test_package3_capacity_is_selected_only_for_compatible_weekly_requests():
     from noah.reports.tests.test_shared_window import MultiRawChain
     request=MultiRawChain().request()
     budget=budget_for_request(request)
-    assert budget.total_limit==budget.retained_limit==768*1024**2
+    assert budget.total_limit==budget.retained_limit==1280*1024**2
     assert 3590 < budget.remaining() <= 3600
     assert (budget.max_calls,budget.response_limit)==(200000,8*1024**2)
     request.pop('assignments')
     assert budget_for_request(request).total_limit==256*1024**2
     assert (LIMITS.total_bytes,LIMITS.total_expanded_bytes)==(256*1024**2,512*1024**2)
-    assert (SHARED_LIMITS.total_bytes,SHARED_LIMITS.total_expanded_bytes)==(384*1024**2,768*1024**2)
+    assert (SHARED_LIMITS.total_bytes,SHARED_LIMITS.total_expanded_bytes)==(512*1024**2,1280*1024**2)
 
 
 @pytest.mark.parametrize('kind',['cycle','order','oversize','foreign'])

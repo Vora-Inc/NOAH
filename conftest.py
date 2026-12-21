@@ -56,3 +56,12 @@ def backstop():
     secretscrub.set_enabled(True)
     yield
     secretscrub.set_enabled(False)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_runtime_metadata_cache(tmp_path_factory, monkeypatch):
+    """Each test gets its own empty runtime metadata cache, so a copy saved by one
+    test can never stand in for a metadata download a later test expects."""
+    monkeypatch.setenv(
+        "NOAH_RUNTIME_METADATA_CACHE", str(tmp_path_factory.mktemp("runtime-metadata"))
+    )

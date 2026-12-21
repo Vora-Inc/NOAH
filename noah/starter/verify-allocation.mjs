@@ -5,6 +5,48 @@ const B=BigInt, A=5000000000n, U=65535n;
 const sum=a=>a.reduce((v,w)=>v+w,0n), min=(...a)=>a.reduce((v,w)=>v<w?v:w), max=(a,b)=>a>b?a:b;
 const key=(c,h)=>JSON.stringify([c,h]);
 // Account identifiers are data, never JavaScript object properties.
+// Coldkey-swap lineage: lifetime pay is already folded into current coldkeys
+// by tenure. A previous state's pair folds into its current pair only when the
+// ledger no longer names it and names exactly one current pair for its hotkey;
+// the strongest terminal state carries over. Twin of _fold_target/_fold_history
+// in allocation.py; lineage shape checks twin noah/points/swap_lineage.py.
+const folds=new Map();
+if(Object.hasOwn(x,'coldkeyLineage')){
+ const L=x.coldkeyLineage,addr=/^[1-9A-HJ-NP-Za-km-z]{47,49}$/,safe=v=>Number.isSafeInteger(v)&&v>=0;
+ const keys=(o,names)=>o!==null&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).sort().join(',')===names;
+ if(!Array.isArray(L)||!L.length)throw Error('coldkey lineage');
+ const tenures=new Map();let last=null;
+ for(const e of L){
+  if(!keys(e,'coldkey,members')||typeof e.coldkey!=='string'||!addr.test(e.coldkey)
+    ||!Array.isArray(e.members)||e.members.length<2||(last!==null&&!(last<e.coldkey)))throw Error('coldkey lineage');
+  last=e.coldkey;
+  let previous=null;
+  e.members.forEach((m,i)=>{
+   const end=i===e.members.length-1;
+   if(!keys(m,'coldkey,fromBlock,untilBlock')||typeof m.coldkey!=='string'||!addr.test(m.coldkey)
+     ||(previous!==null&&(m.coldkey===previous[0]||m.fromBlock!==previous[1]))||!safe(m.fromBlock)
+     ||(end?(m.untilBlock!==null||m.coldkey!==e.coldkey):(!safe(m.untilBlock)||m.untilBlock<=m.fromBlock)))throw Error('coldkey lineage member');
+   if(!end&&m.coldkey!==e.coldkey){if(!folds.has(m.coldkey))folds.set(m.coldkey,new Set());folds.get(m.coldkey).add(e.coldkey);}
+   const spans=tenures.get(m.coldkey)??[];spans.push([m.fromBlock,m.untilBlock===null?2**53:m.untilBlock]);tenures.set(m.coldkey,spans);
+   previous=[m.coldkey,m.untilBlock];
+  });
+ }
+ for(const spans of tenures.values()){
+  spans.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  for(let i=1;i<spans.length;i++)if(spans[i][0]<spans[i-1][1])throw Error('coldkey lineage member');
+ }
+}
+const rank={'':0,exhausted:1,ordinary:2};
+const priorTerminal=(c,h)=>{
+ let best=p?.seats?.[key(c,h)]?.terminal??'';
+ for(const [m,currents] of folds){
+  if(!currents.has(c)||ledger.has(key(m,h)))continue;
+  const homes=[...currents].filter(v=>ledger.has(key(v,h)));
+  if(homes.length!==1||homes[0]!==c)continue;
+  const t=p?.seats?.[key(m,h)]?.terminal??'';if(rank[t]>rank[best])best=t;
+ }
+ return best;
+};
 const earnedC=new Map(),earnedH=new Map(),pendingC=new Map(),pendingH=new Map(),ledger=new Map();
 for(const t of x.lifetimeEarnings){
  const c=t.coldkey,h=t.hotkey,e=B(t.earnedRao),q=B(t.pendingExpectedRao);
@@ -25,7 +67,7 @@ const exact=(value,names)=>{
 const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'
  ?Object.fromEntries(Object.keys(value).sort().map(k=>[k,canonical(value[k])])):value;
 if(reportsEnabled){
- exact(x,'schema policyId fixture scoredHotkeys snapshot lifetimeEarnings reportGate');
+ exact(x,'schema policyId fixture scoredHotkeys snapshot lifetimeEarnings reportGate'+(Object.hasOwn(x,'coldkeyLineage')?' coldkeyLineage':''));
  if(x.fixture.schema?.startsWith('noah-points-fixture/') || 'pointsRules' in x.fixture)throw Error('Legacy required');
  const g=x.reportGate;
  exact(g,'schema proofSha256 evalDay registrations exclusions'+('bonusUids' in g?' bonusUids':''));
@@ -72,7 +114,7 @@ const terminals=new Map();
 for(const t of s.seats){
  const c=t.coldkey,h=t.hotkey,u=t.uid,m=miners[u],o=ordinary[u];
  if(quarantined.has(c)){requests.set(u,0n);continue;}
- const prior=p?.seats?.[key(c,h)]?.terminal??'';
+ const prior=priorTerminal(c,h);
  const exhausted=earnedC.get(c)>=A||earnedH.get(h)>=A;
  const terminal=B(m.entryDepositRao??0)>0n||prior==='ordinary'||(B(o.baseFp)>0n&&(exhausted||prior==='exhausted'))
   ?'ordinary':exhausted||prior==='exhausted'?'exhausted':'';

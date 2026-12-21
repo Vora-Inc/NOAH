@@ -574,9 +574,9 @@ SHA-256, a fully resolved completed Mainnet round and its complete authenticated
 snapshot roster. Testnet packages are refused; they cannot be relabeled.
 
 For weekly assignments, public required/verified/missing counts cover only miners
-assigned to that subnet, matched by hotkey, coldkey and registration incarnation
-in the authenticated request. An unrelated unassigned miner does not make a
-fully reported subnet look incomplete. The exporter still authenticates the
+assigned to that subnet, matched by UID: the latest assignment row for that UID
+in the authenticated request (a coldkey swap keeps the UID). An unrelated
+unassigned miner does not make a fully reported subnet look incomplete. The exporter still authenticates the
 complete snapshot roster and retains the full verdict evidence hash. Historical
 packages without weekly assignments retain their original full-roster counts.
 The exporter conservatively requires the complete round to resolve before

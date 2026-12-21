@@ -97,7 +97,7 @@ def test_short_roster_records_uncovered_targets():
     assert sum(row['reporters'] for row in counts) == 3
 
 
-def test_signed_file_is_stable_and_rejects_a_replaced_uid():
+def test_signed_file_is_stable_and_matches_by_uid():
     body, pair = signer()
     week = sign_week(build_week(body, roster(), [4, 8, 9], week_start='2026-11-15',
                                 roster_block_number=20, roster_block_hash='ef' * 32), pair, trusted_public_key=body['assignment_signer_public_key'])
@@ -107,10 +107,11 @@ def test_signed_file_is_stable_and_rejects_a_replaced_uid():
     assert {key: value for key, value in again.items() if key != 'signature'} == {
         key: value for key, value in week.items() if key != 'signature'}
     owner = week['assignments'][0]
-    assert assignment_for(week, trusted_public_key=body['assignment_signer_public_key'], hotkey=owner['hotkey'], coldkey=owner['coldkey'],
-                          registration_block=owner['registration_block'])['targets'] == owner['targets']
-    assert assignment_for(week, trusted_public_key=body['assignment_signer_public_key'], hotkey=owner['hotkey'], coldkey=owner['coldkey'],
-                          registration_block=owner['registration_block'] + 1) is None
+    key = body['assignment_signer_public_key']
+    assert assignment_for(week, trusted_public_key=key, uid=owner['uid'])['targets'] == owner['targets']
+    absent = max(row['uid'] for row in week['assignments']) + 1
+    assert assignment_for(week, trusted_public_key=key, uid=absent) is None
+    assert assignment_for(week, trusted_public_key=key, uid=None) is None
     forged = dict(week)
     forged['signature'] = '00' * 64
     with pytest.raises(ReportError, match='signature'):
@@ -145,11 +146,11 @@ def test_signed_week_covers_more_than_one_hundred_twenty_eight_targets(target_co
 
 def _bonus_request(targets, outcomes):
     contracts = [{'reported_netuid': netuid} for netuid in targets]
-    decision = {'hotkey': 'aa' * 32, 'coldkey': 'bb' * 32, 'registration_block': 3,
+    decision = {'uid': 4, 'hotkey': 'aa' * 32, 'coldkey': 'bb' * 32, 'registration_block': 3,
                 'outcome': 'verified',
                 'rounds': [{'round_sha256': digest(contract), 'outcome': outcome, 'reason': 'exact_match'}
                            for contract, outcome in zip(contracts, outcomes)]}
-    request = {'assignments': [{'hotkey': 'aa' * 32, 'coldkey': 'bb' * 32, 'registration_block': 3,
+    request = {'assignments': [{'uid': 4, 'hotkey': 'aa' * 32, 'coldkey': 'bb' * 32, 'registration_block': 3,
                                 'targets': list(targets)}],
                'policy': {'required_rounds': contracts}}
     return decision, request

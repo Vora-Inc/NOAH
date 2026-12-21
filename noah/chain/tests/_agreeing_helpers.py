@@ -147,9 +147,16 @@ class FullSource(Fake):
         subnet_owner_pair=(OWNER_COLD, OWNER_HOT),
         first_emission_block=None,
         published_ark_pin=ARK,
+        lineage=None,
+        lineage_before=None,
         **kwargs,
     ):
         super().__init__(**kwargs)
+        # {coldkey: (ColdkeyRoot, ColdkeySuccessor)}; absent entries read as None.
+        self._lineage = lineage or {}
+        # Answers blocks before the first lineage block asked (the scored block).
+        self._lineage_before = lineage_before or {}
+        self._lineage_scored = None
         self._seats = seats if seats is not None else {0: SEAT0_HOT, 1: SEAT1_HOT}
         self._registrations = (
             registrations if registrations is not None else {seat: 100 for seat in self._seats}
@@ -184,6 +191,13 @@ class FullSource(Fake):
     def hotkey_owners(self, hotkeys, block):
         self.asked.append(("owners", block, tuple(sorted(hotkeys))))
         return {h: self._owners[h] for h in hotkeys if h in self._owners}
+
+    def coldkey_lineage(self, coldkeys, block):
+        self.asked.append(("coldkey_lineage", block, tuple(sorted(coldkeys))))
+        if self._lineage_scored is None:
+            self._lineage_scored = block
+        source = self._lineage if block >= self._lineage_scored else self._lineage_before
+        return {c: tuple(source.get(c, (None, None))) for c in coldkeys}
 
     def subnet_owner(self, block):
         self.asked.append(("subnet_owner", block))

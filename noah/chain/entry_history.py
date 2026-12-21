@@ -42,7 +42,18 @@ class EntryPolicy:
     def load(cls, path):
         return cls(json.loads(Path(path).read_text()))
 
-    def inputs(self, adapter, store, seats, day, to_block):
+    def inputs(self, adapter, store, seats, day, to_block, *, lineage=None, read_store=None):
+        """Frozen entry inputs for ``day``.
+
+        With a coldkey-swap ``lineage`` (noah.chain.coldkey_lineage), a current
+        seat whose cutoff-time owner was an earlier lineage member is matched
+        through that member, receipts are still validated under the identity
+        that held them at the cutoff, and the frozen credit is re-keyed to the
+        current coldkey. ``read_store`` is the lineage-folded view scoring reads.
+        On a day lineage is active (``lineage`` not ``None``, even with no
+        accepted chain), a pre-cutoff pair that no lineage explains does not
+        refuse the day: it is returned in ``frozen.unexplained_pairs`` for a
+        zero-pay seat. With lineage inactive it still refuses."""
         from ..core.chain_adapter import _registration_days_for
 
         payload = self.snapshot["payload"]
@@ -81,18 +92,46 @@ class EntryPolicy:
                 "migration registration days differ from chain facts at cutoff"
             )
         registration_days = _registration_days_for(chain, store, seats, to_block)
-        frozen = FrozenEntries(
-            store,
-            self.snapshot,
-            genesis_hash=chain.genesis_hash(),
-            netuid=adapter.netuid,
-            registration_days=registration_days,
-            as_of_day=day,
-        )
+        if lineage:
+            frozen = FrozenEntries(
+                read_store if read_store is not None else store,
+                self.snapshot,
+                genesis_hash=chain.genesis_hash(),
+                netuid=adapter.netuid,
+                registration_days=registration_days,
+                as_of_day=day,
+                receipts_store=store,
+                current_of=lambda cold: lineage.owner_at(cold, block) or cold,
+            )
+        else:
+            frozen = FrozenEntries(
+                store,
+                self.snapshot,
+                genesis_hash=chain.genesis_hash(),
+                netuid=adapter.netuid,
+                registration_days=registration_days,
+                as_of_day=day,
+            )
+        # TODO(coldkey lineage): on a day lineage is active, a pre-cutoff
+        # pair that no accepted lineage explains no longer refuses the whole
+        # day. That covers a swap into an already-used coldkey (a runtime
+        # merge, which writes no lineage storage), a swap made before
+        # NOAH_COLDKEY_LINEAGE_FROM_DAY, and a swap left unconfirmed by the
+        # one-way rule (a repeat). Each such seat is listed in
+        # ``frozen.unexplained_pairs`` and the caller gives only that seat
+        # zero pay; every other seat is scored. With lineage inactive the day
+        # is still refused, as before. Whether such a seat should ever be
+        # paid again is pending a team decision.
+        unexplained = []
         for cold, rows in registration_days.items():
+            at_cutoff = lineage.member_at(cold, block) if lineage else cold
             for hot, registered in rows.items():
-                if registered <= payload["asOfDay"] and (cold, hot) not in actual:
-                    raise EntryPolicyRefused("pre-cutoff identity missing from migration")
+                if registered <= payload["asOfDay"] and (at_cutoff, hot) not in actual:
+                    if lineage is None:
+                        # Lineage inactive (the default): unchanged behaviour.
+                        raise EntryPolicyRefused("pre-cutoff identity missing from migration")
+                    unexplained.append((cold, hot))
+        frozen.unexplained_pairs = tuple(sorted(unexplained))
         return frozen, registration_days, frozen.credited, frozen.entry_days
 
 

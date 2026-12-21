@@ -80,13 +80,23 @@ def test_engine_disagreement_invalidates_otherwise_equal_verdicts():
     assert all(row['effect'] == 'preserve' for row in artifact['verdicts']['rows'])
 
 
-@pytest.mark.parametrize('field,value', [('coldkey', 'ef' * 32), ('registration_block', 51), ('hotkey', 'cd' * 32)])
-def test_uid_reuse_or_owner_change_cannot_inherit_old_verdict(field, value):
+@pytest.mark.parametrize('field,value', [('registration_block', 51), ('hotkey', 'cd' * 32), ('uid', 77)])
+def test_uid_reuse_cannot_inherit_old_verdict(field, value):
     request, contract, readers = paired()
     _, artifact = resolve_round(request, contract, readers)
     request['scored_seats'][0][field] = value
     with pytest.raises(ReportError, match='incarnation'):
         resolve_seats(request, [artifact])
+
+
+def test_owner_change_keeps_its_own_verdict():
+    # A coldkey swap keeps the UID, hotkey and registration: the seat keeps the
+    # snapshot's result and reports its current owner.
+    request, contract, readers = paired()
+    _, artifact = resolve_round(request, contract, readers)
+    request['scored_seats'][0]['coldkey'] = 'ef' * 32
+    decision = resolve_seats(request, [artifact])[0]
+    assert decision['outcome'] == 'verified' and decision['coldkey'] == 'ef' * 32
 
 
 def test_after_snapshot_registration_is_not_retroactively_required():

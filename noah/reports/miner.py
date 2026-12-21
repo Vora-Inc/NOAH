@@ -24,8 +24,18 @@ def check_snapshot(config, contract, connection):
         raise ReportError("snapshot timestamp differs from the trusted round")
     uid = connection.query("SubtensorModule", "Uids", [config.netuid, config.miner_hotkey], block_hash=block).value
     owner = connection.query("SubtensorModule", "Owner", [config.miner_hotkey], block_hash=block).value
-    if uid is None or ss58_decode(owner) != ss58_decode(config.coldkey):
+    if uid is None or owner is None:
         raise ReportError("miner registration or owner differs at snapshot B")
+    mine = ss58_decode(config.coldkey)
+    at_snapshot = ss58_decode(owner)
+    if at_snapshot != mine:
+        # A coldkey swap keeps the hotkey and its registration. The configured
+        # coldkey must own the hotkey now; the report still names the owner at
+        # snapshot B, which is what the validator checks.
+        current = connection.query("SubtensorModule", "Owner", [config.miner_hotkey], block_hash=head).value
+        if current is None or ss58_decode(current) != mine:
+            raise ReportError("miner registration or owner differs at snapshot B")
+    return at_snapshot
 
 
 class _StakeMapSource:
@@ -53,14 +63,17 @@ class _StakeMapSource:
         return list(rows.get(netuid, [])), pages, positions.get(netuid, 0)
 
 
-def compute_report(config, contract, inventory=None):
+def compute_report(config, contract, inventory=None, snapshot=None):
+    """``snapshot``, when given, receives the hotkey's owner at snapshot B."""
     from noah.reports.backing.engine import compute
     from noah.reports.backing.rpc import RpcClient, close_sockets, websocket_transport
     from .backing.sdk_client import live_sdk
 
     connection = live_sdk(config.endpoint)
     try:
-        check_snapshot(config, contract, connection)
+        owner = check_snapshot(config, contract, connection)
+        if snapshot is not None:
+            snapshot["coldkey"] = owner.hex()
     finally:
         connection.close()
     block = "0x" + contract["block_hash"]
@@ -118,10 +131,11 @@ def prepare_report(config, contract, deposit_block=None, deposit_event=None, *, 
         immutable_json(directory / "request.json", request)
         path = directory / "prepared.json"
         if not path.exists():
+            snapshot = {}
             if compute_fn is not None:
                 result = compute_fn(config, contract)
             else:
-                result = compute_report(config, contract, inventory=inventory)
+                result = compute_report(config, contract, inventory=inventory, snapshot=snapshot)
             reason = unready_reason(result)
             if reason is not None:
                 raise ReportError(f"calculation is not ready ({reason})")
@@ -139,9 +153,15 @@ def prepare_report(config, contract, deposit_block=None, deposit_event=None, *, 
             if (not 0 <= result["output1"]["drop_ppm"] <= 1_000_000
                     or ten <= 0 or twenty < ten or ten % 1_000_000 or twenty % 1_000_000):
                 raise ReportError("calculation does not meet the report's integer output rules")
+            coldkey_hex = ss58_decode(config.coldkey).hex()
+            if snapshot.get("coldkey", coldkey_hex) != coldkey_hex:
+                # Swapped since snapshot B: the report names B's owner. Record it
+                # so the send step accepts this miner's own prepared report.
+                coldkey_hex = snapshot["coldkey"]
+                immutable_json(directory / "snapshot-owner.json", {"coldkey": coldkey_hex})
             args = preparation_from_round(
                 contract, hotkey_hex=ss58_decode(config.miner_hotkey).hex(),
-                coldkey_hex=ss58_decode(config.coldkey).hex(), deposit_block=deposit_block,
+                coldkey_hex=coldkey_hex, deposit_block=deposit_block,
                 deposit_event=deposit_event, endpoint=config.endpoint,
             )
             prepare(**args, out=path, compute_fn=lambda *_: result)
@@ -221,7 +241,7 @@ def _submit_tick(config, contract, *, authorized=False, allow_mainnet=False, cha
                 or "commitment_format" in contract and prepared.context_round is None):
             raise ReportError("prepared commitment format or round differs from trusted round")
         if (prepared.submission.hotkey != ss58_decode(config.miner_hotkey)
-                or prepared.submission.coldkey != ss58_decode(config.coldkey)):
+                or prepared.submission.coldkey not in _report_coldkeys(config, directory)):
             raise ReportError("prepared report belongs to another miner")
         owned = chain is None
         chain = chain or SubstrateChain(config.endpoint)
@@ -314,6 +334,23 @@ def _submit_tick(config, contract, *, authorized=False, allow_mainnet=False, cha
         finally:
             if owned:
                 chain.substrate.close()
+
+
+def _report_coldkeys(config, directory):
+    """The configured coldkey, plus the snapshot owner recorded when this
+    hotkey's coldkey was swapped after snapshot B."""
+    from .backing.keys import ss58_decode
+    accepted = {ss58_decode(config.coldkey)}
+    recorded = directory / "snapshot-owner.json"
+    if recorded.exists():
+        value = read_json(recorded)
+        if not isinstance(value, dict) or set(value) != {"coldkey"} or not isinstance(value["coldkey"], str):
+            raise ReportError("saved snapshot owner is unreadable")
+        try:
+            accepted.add(bytes.fromhex(value["coldkey"]))
+        except ValueError:
+            raise ReportError("saved snapshot owner is unreadable") from None
+    return accepted
 
 
 def _roster_hash(document):

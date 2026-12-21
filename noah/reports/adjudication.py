@@ -29,8 +29,8 @@ LIMITS = ReportPackageLimits(manifest_bytes=16*1024**2, member_bytes=64*1024**2,
 # Package/3 shares immutable engine inputs and uses measured Mainnet capacity.
 # Old package schemas retain their original package ceilings below.
 SHARED_LIMITS = ReportPackageLimits(manifest_bytes=16*1024**2, member_bytes=64*1024**2,
-    expanded_member_bytes=128*1024**2, total_bytes=384*1024**2,
-    total_expanded_bytes=768*1024**2, members=500000, path_depth=12,
+    expanded_member_bytes=128*1024**2, total_bytes=512*1024**2,
+    total_expanded_bytes=1280*1024**2, members=500000, path_depth=12,
     json_depth=64, line_bytes=8*1024**2)
 ANCESTRY_LIMIT = 10000
 ROSTER_LIMIT = 4096
@@ -266,11 +266,11 @@ def resolve_round(request, contract, readers):
 def _assigned_targets(request, seat):
     if 'assignments' not in request:
         return None
-    identity = (seat['hotkey'], seat['coldkey'], seat['registration_block'])
-    for row in request['assignments']:
-        if (row['hotkey'], row['coldkey'], row['registration_block']) == identity:
-            return set(row['targets'])
-    return set()
+    # Assignments follow the UID; a coldkey swap keeps it. A UID dealt again
+    # in a later daily file uses that later row.
+    from .assignments import latest_row_for_uid
+    row = latest_row_for_uid(request['assignments'], seat['uid'])
+    return set() if row is None else set(row['targets'])
 
 
 def resolve_seats(request, artifacts):
@@ -285,8 +285,12 @@ def resolve_seats(request, artifacts):
             if assigned is not None and contract['reported_netuid'] not in assigned:
                 row['reason'] = 'not_assigned'
             elif seat['registration_block'] <= contract['block_number']:
+                # A coldkey swap keeps the UID, the hotkey and the registration,
+                # so the coldkey is not compared. A replaced UID has a new hotkey
+                # and registration, so it never takes the old holder's result.
+                wanted = tuple(seat[key] for key in ('uid', 'hotkey', 'registration_block'))
                 matches = [member for member in artifact['verdicts']['rows']
-                           if all(member[field] == seat[field] for field in ('hotkey', 'coldkey', 'registration_block'))]
+                           if tuple(member.get(key) for key in ('uid', 'hotkey', 'registration_block')) == wanted]
                 require(len(matches) == 1, 'scored incarnation absent or ambiguous in snapshot roster')
                 row.update({field: matches[0][field] for field in ('effect', 'outcome', 'status', 'reason')})
             rounds.append(row)
@@ -406,45 +410,59 @@ def _verify_snapshot(root, request, manifest_sha256, *, include_round_artifacts=
             **({'round_artifacts': artifacts} if include_round_artifacts else {})}
 
 
-def budget_for_request(request):
+def budget_for_request(request, *, process_safe=False):
     from .budget import ProviderBudget
     from .shared_window import eligible
     if eligible(request):
-        return ProviderBudget(seconds=3600, total_bytes=768*1024**2, retained_bytes=768*1024**2)
+        from .parallel_readers import ProcessProviderBudget
+        factory = ProcessProviderBudget if process_safe else ProviderBudget
+        return factory(seconds=3600, total_bytes=1280*1024**2, retained_bytes=1280*1024**2)
     return ProviderBudget()
 
 
-def adjudicate(invocation, output):
+def adjudicate(invocation, output, *, parallel=False):
     validate_invocation(invocation)
-    budget = budget_for_request(invocation['request'])
+    from .shared_window import eligible
+    require(not parallel or eligible(invocation['request']), 'parallel readers require shared-window eligibility')
+    budget = budget_for_request(invocation['request'], process_safe=parallel)
     try:
-        return _adjudicate(invocation, output, budget)
+        return _adjudicate(invocation, output, budget, parallel=parallel)
     finally:
         budget.close()
 
 
-def _adjudicate(invocation, output, budget):
+def _collect_source(request, source, root, budget, shared):
+    from .shared_window import collect_readers
+    directory = root / 'seats' / source['id']
+    directory.mkdir(parents=True, exist_ok=False)
+    for pin, seats in _seat_groups(request):
+        _source_session(source['endpoint'], pin, _seat_group_operation(request, seats),
+            directory / f"{pin}.jsonl.gz", source['id'], budget)
+    if shared:
+        collect_readers(request, source, root, budget, version=shared)
+    else:
+        for contract in request['policy']['required_rounds']:
+            _collect_reader(request, contract, source, root / 'rounds' / digest(contract) / source['id'], budget)
+
+
+def _adjudicate(invocation, output, budget, *, parallel=False):
     validate_invocation(invocation)
     request = invocation['request']
     _policy(request)
     require(len(request['policy']['required_rounds']) <= MAX_ROUNDS and len(request['scored_seats']) <= ROSTER_LIMIT,
             'invocation round/seat resource limit')
     require(all(source['history'] is None for source in invocation['sources']), 'report provider does not accept deposit history')
-    from .shared_window import eligible, collect_readers, ENGINE_SCHEMA
+    from .shared_window import eligible, ENGINE_SCHEMA
     shared = 3 if eligible(request) else False
     root = Path(output)
     root.mkdir(parents=True, exist_ok=False, mode=0o700)
-    for source in invocation['sources']:
-        directory = root / 'seats' / source['id']
-        directory.mkdir(parents=True, exist_ok=False)
-        for pin, seats in _seat_groups(request):
-            _source_session(source['endpoint'], pin, _seat_group_operation(request, seats),
-                directory / f"{pin}.jsonl.gz", source['id'], budget)
-        if shared:
-            collect_readers(request, source, root, budget, version=shared)
-        else:
-            for contract in request['policy']['required_rounds']:
-                _collect_reader(request, contract, source, root / 'rounds' / digest(contract) / source['id'], budget)
+    if parallel:
+        from .parallel_readers import collect_parallel
+        collect_parallel(invocation['sources'],
+            lambda source: _collect_source(request, source, root, budget, shared), budget)
+    else:
+        for source in invocation['sources']:
+            _collect_source(request, source, root, budget, shared)
     summaries, decisions, artifacts = _semantic_reconstruction(request, root, budget=budget, shared=shared, fresh=True)
     for artifact in artifacts:
         directory = root / 'rounds' / digest(artifact['contract'])

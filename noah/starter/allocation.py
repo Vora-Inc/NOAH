@@ -10,7 +10,7 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
-from ..scoring.engine import score_fixture, score_miner
+from ..scoring.engine import zero_paid, score_fixture, score_miner
 from ..scoring.fixture_io import parse_fixture
 
 ALLOWANCE = 5_000_000_000
@@ -104,12 +104,59 @@ def report_exclusions(raw, live):
     return {row["uid"] for row in gate["exclusions"]}
 
 
+_TERMINAL_RANK = {"": 0, "exhausted": 1, "ordinary": 2}
+
+
+def _pair(cold, hot):
+    return json.dumps([cold, hot], separators=(",", ":"))
+
+
+def _fold_target(cold, hot, folds, ledger_keys):
+    """Where a previous state's pair belongs after coldkey swaps.
+
+    A pair folds into its lineage's current coldkey only when it held the
+    hotkey during the member's tenure. The lifetime ledger is built with the
+    same tenures, so such a pair has left the ledger and its current pair is
+    in it. A pair the ledger still names under the old coldkey (its own seat,
+    registered after it swapped away) stays its own."""
+    key = _pair(cold, hot)
+    if cold not in folds or key in ledger_keys:
+        return key
+    homes = [current for current in sorted(folds[cold]) if _pair(current, hot) in ledger_keys]
+    return _pair(homes[0], hot) if len(homes) == 1 else key
+
+
+def _fold_history(history, folds, ledger_keys):
+    """Merge each folded pair's earnings and strongest terminal into its current pair."""
+    folded = {}
+    for key in sorted(history):
+        cold, hot = json.loads(key)
+        target = _fold_target(cold, hot, folds, ledger_keys)
+        record = history[key]
+        if target in folded:
+            merged = folded[target]
+            terminal = max(merged["terminal"], record["terminal"], key=_TERMINAL_RANK.__getitem__)
+            folded[target] = dict(
+                earnedRao=merged["earnedRao"] + record["earnedRao"], terminal=terminal
+            )
+        else:
+            folded[target] = dict(earnedRao=record["earnedRao"], terminal=record["terminal"])
+    return folded
+
+
 def preview(raw, previous=None):
     if isinstance(raw, dict) and isinstance(raw.get("fixture"), dict) and "pointsRules" in raw["fixture"]:
         raise ValueError("ordinary onboarding has no starter pool")
     reports_enabled = raw.get("schema") == "noah-starter-epoch-preview/5" if isinstance(raw, dict) else False
+    has_lineage = isinstance(raw, dict) and "coldkeyLineage" in raw
     fields(raw, "schema policyId fixture scoredHotkeys snapshot lifetimeEarnings"
-           + (" reportGate" if reports_enabled else ""), "preview input")
+           + (" reportGate" if reports_enabled else "")
+           + (" coldkeyLineage" if has_lineage else ""), "preview input")
+    # Coldkey-swap lineage (noah.chain.coldkey_lineage): lifetime pay is already
+    # folded into current coldkeys; a previous state's old pairs fold the same
+    # way, so the pair ledger, the per-coldkey cap and terminal state carry over.
+    from ..points.swap_lineage import folds_of
+    folds = folds_of(raw["coldkeyLineage"]) if has_lineage else {}
     live_clock = raw["schema"] in ("noah-starter-epoch-preview/4", "noah-starter-epoch-preview/5")
     if raw["schema"] not in ("noah-starter-epoch-preview/3", "noah-starter-epoch-preview/4", "noah-starter-epoch-preview/5"):
         raise ValueError("unsupported preview schema")
@@ -222,6 +269,15 @@ def preview(raw, previous=None):
             raise ValueError("state seat identity must be a coldkey/hotkey pair")
         for address in pair:
             text(address, "state seat address")
+    if folds and isinstance(raw["lifetimeEarnings"], list):
+        ledger_keys = {
+            _pair(record["coldkey"], record["hotkey"])
+            for record in raw["lifetimeEarnings"]
+            if isinstance(record, dict)
+            and isinstance(record.get("coldkey"), str)
+            and isinstance(record.get("hotkey"), str)
+        }
+        history = _fold_history(history, folds, ledger_keys)
     if not isinstance(raw["lifetimeEarnings"], list):
         raise ValueError(
             "complete lifetime earnings ledger required, including departed identities"
@@ -303,10 +359,15 @@ def preview(raw, previous=None):
         for row in ordinary["miners"]:
             # Starter qualification is not the 40-point nominal base. It requires
             # an earned, covered obligation and actual positive ordinary points.
+            # A coldkey-swap zero-pay seat comes out with its door shut.
             point = int(row["payWeightFp"])
-            results[row["uid"]] = SimpleNamespace(base_fp=point, pay_weight_fp=point, door_open=True)
+            results[row["uid"]] = SimpleNamespace(
+                base_fp=point, pay_weight_fp=point, door_open=row["doorOpen"] is True
+            )
     else:
-        results = {u: score_miner(m, fx.dials, fx.eval_day) for u, m in live.items()}
+        # The same per-seat results score_fixture produced, including a
+        # coldkey-swap zero-pay seat's shut door, zero score and zero pay.
+        results = {u: zero_paid(score_miner(m, fx.dials, fx.eval_day), fx) for u, m in live.items()}
     for seat in sorted(snap["seats"], key=lambda x: x["uid"]):
         uid, cold, hot = seat["uid"], seat["coldkey"], seat["hotkey"]
         if cold in invalid:

@@ -194,12 +194,13 @@ class PublicExportTests(unittest.TestCase):
         self.assertEqual(report["verification"]["verdicts_sha256"], artifact_digest(self.verdicts))
         self.assertNotIn("assignments", json.dumps(report))
 
-    def test_assignment_selection_uses_incarnation_and_round_not_uid_or_hotkey_alone(self):
+    def test_assignment_selection_uses_the_uid_and_round(self):
         self.assign_first()
         original = deepcopy(self.request["assignments"][0])
-        # Moving a UID does not change the same registered hotkey/owner incarnation.
-        for edits, expected in (({"uid": 99}, 1), ({"coldkey": "f" * 64}, 0),
-                                ({"registration_block": original["registration_block"] + 1}, 0)):
+        # Assignments follow the UID; a coldkey swap keeps it, so the row's
+        # other identity fields need not match.
+        for edits, expected in (({"uid": 99}, 0), ({"coldkey": "f" * 64}, 1),
+                                ({"registration_block": original["registration_block"] + 1}, 1)):
             self.request["assignments"] = [{**original, **edits}]
             self.refresh_bindings()
             with self.subTest(edits=edits):

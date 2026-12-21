@@ -271,13 +271,25 @@ def verify_week(document, *, trusted_public_key):
     return document
 
 
-def assignment_for(document, *, hotkey, coldkey, registration_block, trusted_public_key):
+def latest_row_for_uid(rows, uid):
+    """The last assignment row for ``uid``, ``None`` without one.
+
+    Report assignments follow the UID. A coldkey swap keeps the UID, so the
+    row's coldkey does not need to match. Rows run Sunday file first, then the
+    daily files in order, so a UID dealt again in a later daily file uses that
+    later row."""
+    if type(uid) is not int:
+        return None
+    found = None
+    for row in rows:
+        if row['uid'] == uid:
+            found = row
+    return found
+
+
+def assignment_for(document, *, uid, trusted_public_key):
     verify_week(document, trusted_public_key=trusted_public_key)
-    matches = [row for row in document['assignments']
-               if row['hotkey'] == hotkey and row['coldkey'] == coldkey
-               and row['registration_block'] == registration_block]
-    _require(len(matches) <= 1, 'assignment identity is ambiguous')
-    return matches[0] if matches else None
+    return latest_row_for_uid(document['assignments'], uid)
 
 
 def earns_reporting_bonus(decision, request):
@@ -289,9 +301,7 @@ def earns_reporting_bonus(decision, request):
     """
     if 'assignments' not in request:
         return decision.get('outcome') == 'verified'
-    identity = (decision.get('hotkey'), decision.get('coldkey'), decision.get('registration_block'))
-    row = next((item for item in request['assignments']
-                if (item['hotkey'], item['coldkey'], item['registration_block']) == identity), None)
+    row = latest_row_for_uid(request['assignments'], decision.get('uid'))
     targets = [] if row is None else list(row['targets'])
     if len(targets) != MAX_ASSIGNED or len(set(targets)) != MAX_ASSIGNED:
         return False
@@ -733,12 +743,10 @@ def merged_assignments(week, supplements, day, *, trusted_public_key):
     return rows
 
 
-def assignment_for_day(week, supplements, *, day, hotkey, coldkey, registration_block, trusted_public_key):
-    matches = [row for row in merged_assignments(week, supplements, day, trusted_public_key=trusted_public_key)
-               if row['hotkey'] == hotkey and row['coldkey'] == coldkey
-               and row['registration_block'] == registration_block]
-    _require_sup(len(matches) <= 1, 'assignment identity is ambiguous')
-    return matches[0] if matches else None
+def assignment_for_day(week, supplements, *, day, uid, trusted_public_key):
+    """The latest row for the miner's current UID through ``day``."""
+    rows = merged_assignments(week, supplements, day, trusted_public_key=trusted_public_key)
+    return latest_row_for_uid(rows, uid)
 
 
 def first_eligible_day(week, supplements, *, hotkey, coldkey, registration_block, trusted_public_key):

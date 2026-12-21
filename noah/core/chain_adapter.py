@@ -1107,6 +1107,11 @@ class ChainAdapter:
         self.publish_mode = publish_mode
         self.starter_entry_policy = None
         self.epoch_collection = False
+        # First scored day on which coldkey-swap lineage applies; None keeps
+        # every day exactly as before (noah.chain.coldkey_lineage).
+        self.coldkey_lineage_from_day = None
+        self._coldkey_lineage = None
+        self._coldkey_swap_zero_pay = None
         self.epoch_republication = False
         # Issue #334: the per-day sealed-commit ledger (noah.core.commit_ledger).
         # None (the default, and every pre-existing caller) means no ledger:
@@ -1702,6 +1707,7 @@ class ChainAdapter:
             attribute_deposits=True,
             progressive=self.epoch_collection,
             sample_registered=entry_history(self) is not None,
+            coldkey_lineage_from_day=self.coldkey_lineage_from_day,
         )
         seats = self._seats_source(day, store)
         observe_seats(seats, day=day, height=height)
@@ -1762,25 +1768,60 @@ class ChainAdapter:
         # An explicitly installed starter policy supplies an immutable entry
         # allocation. Until its cutoff, the legacy path remains byte-for-byte
         # equivalent. Ordinary engine inputs retain the original entry credit.
+        # Coldkey-swap lineage (noah.chain.coldkey_lineage): from the configured
+        # activation day, a swapped miner's history is folded into its current
+        # coldkey by one read-only store view. With no activation day, or no
+        # accepted swap, every reader below keeps the raw store unchanged.
+        from ..chain.coldkey_lineage import LineageStore
+        from ..chain.coldkey_lineage import resolve as resolve_lineage
+
+        lineage = resolve_lineage(
+            self.runner_chain,
+            store,
+            seat_coldkeys=seats,
+            eval_day=day,
+            to_block=to_block,
+            from_day=self.coldkey_lineage_from_day,
+        )
+        self._coldkey_lineage = (height, lineage)
+        read_store = LineageStore(store, lineage) if lineage else store
         migration = None
         if entry_history(self) is not None:
-            migration = entry_history(self).inputs(self, store, seats, day, to_block)
+            if lineage is not None:
+                migration = entry_history(self).inputs(
+                    self, store, seats, day, to_block, lineage=lineage, read_store=read_store
+                )
+            else:
+                migration = entry_history(self).inputs(self, store, seats, day, to_block)
         if migration is None:
             seats, self._dropped_unconfirmed_entry_deposits = exclude_unconfirmed_entries(
-                store, seats, as_of_day=day
+                read_store, seats, as_of_day=day
             )
             registration_days = _registration_days_for(self.runner_chain, store, seats, to_block)
             entry_deposits, entry_days = _entry_deposits_for(
-                store, registration_days, self.entry_deposit_rao, as_of_day=day
+                read_store, registration_days, self.entry_deposit_rao, as_of_day=day
             )
             fixture_store = (
-                _ExcludingEntryDeposit(store, entry_deposits, entry_days) if entry_deposits else store
+                _ExcludingEntryDeposit(read_store, entry_deposits, entry_days)
+                if entry_deposits
+                else read_store
             )
         else:
             fixture_store, registration_days, entry_deposits, entry_days = migration
             self._dropped_unconfirmed_entry_deposits = []
         observe_entry_qualification(seats, self._dropped_unconfirmed_entry_deposits,
                                     entry_deposits, entry_days)
+        # Seats paid zero today, never a refused day: a seat whose hotkey was
+        # held since lineage activation by a coldkey that broke the one-way
+        # rule (noah.chain.coldkey_lineage.zero_pay_seats), and a pre-cutoff
+        # seat whose pair neither the frozen entries nor a lineage explain.
+        from ..chain.coldkey_lineage import apply_zero_pay, zero_pay_evidence
+
+        zero_pay = zero_pay_evidence(
+            self.runner_chain, store, lineage, seats,
+            getattr(fixture_store, "unexplained_pairs", ()),
+        )
+        self._coldkey_swap_zero_pay = (height, zero_pay)
 
         fixture_registration_days = {
             coldkey: dict(per_hotkey) for coldkey, per_hotkey in registration_days.items()
@@ -1833,6 +1874,7 @@ class ChainAdapter:
             entry_deposits=entry_deposits,
             registration_days=fixture_registration_days,
         )
+        apply_zero_pay(fixture, zero_pay)
         self._points_lineage_capture = None
         if getattr(self, "capture_points_lineages", False):
             if points is not None or entry_history(self) is None:
@@ -1849,6 +1891,10 @@ class ChainAdapter:
         self._scored_seat_hotkeys = (height, scored_seat_hotkeys)
         self._scored_seat_coldkeys = (height, scored_seat_coldkeys)
         if points is not None:
+            if lineage:
+                from ..points.swap_lineage import FIELD as LINEAGE_FIELD
+
+                fixture[LINEAGE_FIELD] = lineage.evidence()["lineages"]
             if points.check_snapshot(self, fixture, scored_seat_hotkeys):
                 fixture["schema"] = points.input_schema
                 if getattr(points, "no_pool", False):
@@ -1873,6 +1919,10 @@ class ChainAdapter:
                         genesis_hash=self.runner_chain.genesis_hash(), netuid=self.netuid,
                         finalized_time=lambda: finalized_chain_time(self.runner_chain),
                     )
+                    from ..points.any_deposit import FIELD as ANY_DEPOSIT_FIELD
+                    from ..points.any_deposit import recorded_start
+
+                    fixture[ANY_DEPOSIT_FIELD] = recorded_start(self._submitted_record_dir, day)
                 if getattr(points, "amended", False):
                     from ..points.receipts import from_evidence
                     fixture["pointsReceipts"] = from_evidence(self._foreign_valuation_evidence, ema=getattr(points, "ema", False))
@@ -1885,6 +1935,16 @@ class ChainAdapter:
                     fixture["pointsOwners"] = {str(uid): coldkey for uid, coldkey in scored_seat_coldkeys.items()}
                 fixture["pointsMigration"] = points.fixture_migration(fixture, scored_seat_hotkeys)
         return fixture
+
+    def coldkey_lineage_evidence(self, height):
+        """The last read's swap-lineage evidence at ``height``, or None."""
+        remembered = getattr(self, "_coldkey_lineage", None)
+        if not remembered or remembered[0] != height or remembered[1] is None:
+            return None
+        lineage = remembered[1]
+        if not (lineage.chains or lineage.unconfirmed or lineage.pre_activation or lineage.repeats):
+            return None
+        return lineage.evidence()
 
     def score(self, observations):
         """Never inspected by `run_period` (see `period.py`'s own comment on
@@ -2022,6 +2082,15 @@ class ChainAdapter:
         }
         if getattr(self, "_points_lineage_capture", None) is not None:
             context["points_lineage_capture"] = self._points_lineage_capture
+        # Coldkey-swap lineage evidence: accepted lineages, swaps seen without
+        # agreeing storage, and pre-activation swaps. Absent when there are
+        # none, so calculations without swaps keep their exact bytes.
+        swap_evidence = self.coldkey_lineage_evidence(height)
+        if swap_evidence is not None:
+            context["coldkey_lineage"] = swap_evidence
+        remembered = getattr(self, "_coldkey_swap_zero_pay", None)
+        if remembered is not None and remembered[0] == height and remembered[1]:
+            context["coldkey_swap_zero_pay"] = {str(k): v for k, v in sorted(remembered[1].items())}
         self._calculation_reference = retain(
             self._submitted_record_dir,
             fixture=observations,

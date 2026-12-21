@@ -98,7 +98,11 @@ def runtime_identity(connection, at):
         approved = lookup(genesis, spec, tx_version, code, 'token')
         if approved is None:
             raise RuntimeApprovalRequired('token lifecycle')
-        require(hashlib.sha256(explicit_metadata(connection, at)).hexdigest() == approved.metadata,
+        from .metadata_cache import approved_metadata
+
+        downloaded = approved_metadata(genesis, code, approved.metadata,
+                                       lambda: explicit_metadata(connection, at))
+        require(hashlib.sha256(downloaded).hexdigest() == approved.metadata,
                 'token lifecycle metadata differs from runtime approval')
     return {'spec_version': spec, 'code_hash': code, 'transaction_version': tx_version}
 

@@ -128,7 +128,12 @@ def read_commitment_quota(substrate, *, mining_netuid, hotkey, required_space, a
             from hashlib import sha256
             from ...chain.token_context import explicit_metadata
 
-            _require(sha256(explicit_metadata(substrate, pin)).hexdigest() == approved.metadata,
+            from ...chain.metadata_cache import approved_metadata
+
+            metadata = approved_metadata(
+                genesis, code, approved.metadata, lambda: explicit_metadata(substrate, pin)
+            )
+            _require(sha256(metadata).hexdigest() == approved.metadata,
                      'runtime metadata differs from approval')
         source = approved.source if approved else SOURCE_PINS[spec]
         qualification = 'spec-and-code' if approved or spec in RUNTIME_CODE_PINS else 'supported-spec'

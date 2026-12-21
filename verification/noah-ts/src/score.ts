@@ -235,7 +235,14 @@ function scoreMiner(m: MinerInput, f: Fixture, decayFp: bigint): MinerResult {
 
 export function scoreFixture(f: Fixture): FixtureResult {
   const decayFp = oneDayDecayFp(f.dials.halfLifeDays);
-  const miners = f.miners.map((m) => scoreMiner(m, f, decayFp));
+  // A seat the fixture names for zero pay scores as if its door were shut:
+  // score and pay are zero, every other field is unchanged.
+  const miners = f.miners.map((m) => {
+    const r = scoreMiner(m, f, decayFp);
+    return r.uid !== null && f.zeroPayUids.has(r.uid)
+      ? { ...r, doorOpen: false, scoreFp: 0n, payWeightFp: 0n }
+      : r;
+  });
 
   // Output miners ascending by uid, null uids last by coldkey.
   miners.sort((a, b) => {

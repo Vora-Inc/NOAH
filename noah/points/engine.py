@@ -4,9 +4,10 @@ from dataclasses import asdict, replace
 
 from ..scoring.fixture_io import parse_fixture
 from ..scoring.pay import weights_u16
-from . import ema_policy, onboarding
+from . import ema_policy, onboarding, swap_lineage
 from .amendment import INPUT_SCHEMA as AMENDED_INPUT_SCHEMA
 from .amendment import POLICY as AMENDED_POLICY
+from . import ledger
 from .ledger import State, settle
 
 POLICY = "noah-points-402040-30d/2"
@@ -42,6 +43,9 @@ def legacy_shape(raw):
     data.pop(onboarding.OBLIGATION_FIELD, None)
     data.pop(onboarding.PREDECESSOR_FIELD, None)
     data.pop(onboarding.MAINTENANCE_FIELD, None)
+    from .any_deposit import FIELD as ANY_DEPOSIT_FIELD
+
+    data.pop(ANY_DEPOSIT_FIELD, None)
     data.pop(onboarding.REGISTRATION_FIELD, None)
     data.pop(onboarding.FORECAST_FIELD, None)
     data.pop("pointsMigration", None)
@@ -50,10 +54,13 @@ def legacy_shape(raw):
     data.pop("pointsOwners", None)
     data.pop("pointsPricing", None)
     data.pop("pointsPricingBoundary", None)
+    data.pop(swap_lineage.FIELD, None)
     return data
 
 
 def evaluate(raw):
+    if swap_lineage.FIELD in raw:
+        swap_lineage.validate(raw)
     if "pointsRules" in raw and raw.get("schema") != ema_policy.INPUT_SCHEMA:
         raise ValueError("ordinary onboarding requires points fixture schema /3")
     rules = onboarding.validate(raw["pointsRules"]) if "pointsRules" in raw else None
@@ -83,6 +90,13 @@ def evaluate(raw):
         if onboarding.MAINTENANCE_FIELD in raw
         else None
     )
+    from . import any_deposit
+
+    any_deposit_from_day = (
+        any_deposit.validate(raw[any_deposit.FIELD]) if any_deposit.FIELD in raw else None
+    )
+    if any_deposit_from_day is not None and maintenance_day is None:
+        raise ValueError("any-deposit streak requires the maintenance deposit")
     if maintenance_day is not None:
         if obligation_day is None:
             raise ValueError("maintenance deposit requires the obligation switch")
@@ -154,12 +168,16 @@ def evaluate(raw):
             obligation_switch_day=obligation_day,
             predecessor_mode=predecessor_mode,
             maintenance_day=maintenance_day,
+            any_deposit_from_day=any_deposit_from_day,
             registration_start=onboarding.registration_start(
                 maintenance_day, registered.get(miner.uid)
             ),
             forecast_commits=forecast.get(miner.uid),
         )
-        if miner.uid in excluded:
+        # Owner seats and coldkey-swap zero-pay seats keep their computed
+        # history but earn nothing today; a zero-pay seat's door is shut.
+        zero_pay = miner.uid in fixture.zero_pay_uids
+        if miner.uid in excluded or zero_pay:
             state = replace(state, points=0, last_compliant=0)
         scores[miner.uid] = state.points
         miners.append(
@@ -171,7 +189,7 @@ def evaluate(raw):
                 baseFp=str(state.points * 1000),
                 payWeightFp=str(state.points * 1000),
                 pciFp=str(state.contributed * 10**9 // state.earned if state.earned else 0),
-                doorOpen=True,
+                doorOpen=not zero_pay,
             )
         )
     return dict(
@@ -222,6 +240,7 @@ def replay_state(
     maintenance_day=None,
     registration_start=None,
     forecast_commits=None,
+    any_deposit_from_day=None,
 ):
     """Pure per-lineage replay, including identities without an active UID.
 
@@ -240,6 +259,10 @@ def replay_state(
     ``forecast_commits`` (policy /8) lists each day from ``maintenance_day``:
     1, 0 or None (no round). With it, every day from the maintenance day on,
     except the current registration day itself, is a daily requirement day.
+
+    ``any_deposit_from_day`` (Dec 19, 2026) is the first day on which a seat at
+    or above the 10% lifetime line keeps its streak with any deposit that day
+    greater than zero. None, the default, keeps every day on V2.3.
     """
     if noah_credit_switch_day is not None:
         onboarding.validate_switch_day(noah_credit_switch_day)
@@ -264,6 +287,10 @@ def replay_state(
         balance = None
     if forecast_commits is not None and maintenance_day is None:
         raise ValueError("forecast commits require the maintenance day")
+    if any_deposit_from_day is not None and (
+        type(any_deposit_from_day) is not int or any_deposit_from_day < 0
+    ):
+        raise ValueError("any-deposit streak start must be a whole day")
     state = onboarding.initial_state() if rules else State()
     noah_before = 0
     adjusted = False
@@ -305,6 +332,14 @@ def replay_state(
                 if forecast_commits is not None
                 and day >= maintenance_day
                 and day != registration_start
+                else {}
+            ),
+            **(
+                {"any_deposit_above_line": True}
+                if any_deposit_from_day is not None
+                and maintenance_day is not None
+                and day >= maintenance_day
+                and day >= any_deposit_from_day
                 else {}
             ),
         )

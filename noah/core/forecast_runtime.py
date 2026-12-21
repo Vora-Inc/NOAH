@@ -18,6 +18,11 @@ the window is loaded, its scores are recomputed, and the strict trailing
 * Void rounds and dates with no retained round are skipped for everyone.
 * ``best_edge`` is taken only over bonus-eligible miners: a scored, non-owner
   seat with an open door (B8, B9).
+* Policy /8: a seat whose current registration day is on or after the
+  maintenance deposit day has no forecast history before that day. Its rows in
+  rounds dated before its registration day are ignored, so it is scored as
+  never having committed to them. A seat registered before the maintenance day
+  keeps its history.
 
 Fail closed: if a present record is altered or does not recompute, no miner gets forecast points for the day. The reason is kept on
 ``adapter.forecast_points_status`` for the operator; payment of the ordinary
@@ -64,10 +69,57 @@ def roster_from_score(score, fixture_hotkeys, owner_uids):
     return rows
 
 
-def points_for_day(directory, *, day, day_anchor_ts, roster):
-    """``({uid: points_milli > 0}, status)`` for one scoring day. Never raises on bad state."""
-    from ..reports.forecast_collector import ForecastStateRefused, score_records, trailing_records
-    from ..reports.forecast_score import MinerInput
+def day_date(day_anchor_ts, day):
+    """The UTC calendar date of scoring day ``day``; a round with this date belongs to it."""
+    return datetime.fromtimestamp(day_anchor_ts + day * 86400, timezone.utc).date().isoformat()
+
+
+def history_starts(fixture, day):
+    """``{uid: first scoring day of forecast history}`` for seats that restart under policy /8.
+
+    Read from the day's own calculation fixture. Only a current registration
+    day on or after the maintenance deposit day restarts history; every other
+    seat keeps its full history and is left out. Raises ValueError if the
+    fields are malformed or only one of them is present.
+    """
+    from ..points import onboarding
+    maintenance = fixture.get(onboarding.MAINTENANCE_FIELD)
+    registrations = fixture.get(onboarding.REGISTRATION_FIELD)
+    if maintenance is None and registrations is None:
+        return {}
+    if maintenance is None or registrations is None:
+        raise ValueError("registration days need the maintenance deposit day")
+    onboarding.validate_switch_day(maintenance)
+    live = [row["uid"] for row in fixture["miners"] if row.get("uid") is not None]
+    days = onboarding.validate_registration_days(registrations, live, day)
+    return {uid: start for uid, start in days.items()
+            if onboarding.registration_start(maintenance, start) is not None}
+
+
+def drop_before_registration(days, round_dates, hotkey_starts):
+    """Remove each restarted hotkey's rows from rounds dated before its start date."""
+    from ..reports.forecast_score import ForecastDay
+    result = []
+    for item, round_date in zip(days, round_dates):
+        gone = {hotkey for hotkey, start in hotkey_starts.items() if round_date < start}
+        if item.void or not gone:
+            result.append(item)
+            continue
+        result.append(ForecastDay(
+            False, item.hurdle_micronats,
+            {h: s for h, s in item.reveal_status.items() if h not in gone},
+            {h: e for h, e in item.error_micronats.items() if h not in gone}))
+    return result
+
+
+def points_for_day(directory, *, day, day_anchor_ts, roster, history_start=None):
+    """``({uid: points_milli > 0}, status)`` for one scoring day. Never raises on bad state.
+
+    ``history_start`` maps a uid to the scoring day its forecast history starts
+    (policy /8 re-registration); rounds dated before it are ignored for that seat.
+    """
+    from ..reports.forecast_collector import ForecastStateRefused, forecast_days, trailing_records
+    from ..reports.forecast_score import MinerInput, score_trailing_days
     last = last_round_date(day_anchor_ts, day)
     status = {"schema": "noah.forecast.points-status/1", "day": day, "last_round_date": last}
     hotkeys = [hotkey for _uid, hotkey, _eligible in roster]
@@ -76,7 +128,13 @@ def points_for_day(directory, *, day, day_anchor_ts, roster):
     skipped = []
     try:
         records = trailing_records(directory, last, skipped_dates=skipped)
-        window = score_records(records, [MinerInput(hotkey, eligible) for _uid, hotkey, eligible in roster])
+        days = forecast_days(records)
+        if history_start:
+            hotkey_starts = {hotkey: day_date(day_anchor_ts, history_start[uid])
+                             for uid, hotkey, _eligible in roster if uid in history_start}
+            days = drop_before_registration(
+                days, [record["round"]["round_date"] for record in records], hotkey_starts)
+        window = score_trailing_days(days, [MinerInput(hotkey, eligible) for _uid, hotkey, eligible in roster])
     except (ForecastStateRefused, ValueError, OSError) as error:
         return {}, {**status, "result": "refused", "reason": str(error)}
     status.update(result=window.status, resolved_rounds=window.resolved_rounds,
@@ -107,6 +165,14 @@ def points_for_adapter(adapter, day):
         adapter.forecast_points_status = {"schema": "noah.forecast.points-status/1", "day": day,
                                           "result": "refused", "reason": f"roster unavailable ({type(error).__name__})"}
         return None
-    points, status = points_for_day(root, day=day, day_anchor_ts=adapter.day_anchor_ts, roster=roster)
+    try:
+        history_start = history_starts(artifact(root, manifest, "fixture"), day)
+    except (KeyError, TypeError, ValueError) as error:
+        adapter.forecast_points_status = {"schema": "noah.forecast.points-status/1", "day": day,
+                                          "result": "refused",
+                                          "reason": f"registration days unavailable ({type(error).__name__})"}
+        return None
+    points, status = points_for_day(root, day=day, day_anchor_ts=adapter.day_anchor_ts, roster=roster,
+                                    history_start=history_start)
     adapter.forecast_points_status = status
     return points or None

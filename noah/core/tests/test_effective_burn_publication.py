@@ -114,6 +114,17 @@ def test_actual_send_boundary_refuses_changed_evidence_before_prepare(tmp_path, 
             result.update(raw='0x00', origin='explicit')
             return result
         built.reader.burn_context = disagree
+    if failure == 'metadata':
+        # The burn read in ready() saved a verified metadata copy for this code
+        # hash, so the send recheck uses it and preparation is reached. The
+        # changed metadata is still refused when there is no saved copy.
+        with pytest.raises((Refusal, PublicationRefused, ChainUnreadable, OSError)):
+            built.publish_direct(published, 99)
+        assert client.calls == []
+        monkeypatch.setenv('NOAH_RUNTIME_METADATA_CACHE', '')
+        prepare.reset_mock()
+        built, client, rpc, published = ready(tmp_path)
+        rpc.metadata = '0x00'
     with pytest.raises((Refusal, PublicationRefused, ChainUnreadable, OSError)):
         built.publish_direct(published, 99)
     assert prepare.call_count == 0 and client.calls == []

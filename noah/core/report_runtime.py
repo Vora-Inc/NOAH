@@ -603,7 +603,37 @@ def configuration_for_day(adapter, configuration, day):
     return configuration
 
 
-def request_for(adapter, reference, policy, assignments=None):
+def report_lineage(lineages):
+    """The report request's ``coldkey_lineage`` from a calculation's lineage
+    evidence: hex public keys, each member once, ending at the current coldkey.
+
+    Report identities carry no blocks, so each coldkey is listed once (a
+    reverse swap A -> B -> A becomes [B, A]), and a coldkey with tenures in two
+    lineages (rare) is left unmapped rather than guessed; its rounds then match
+    only under its own coldkey. Returns ``[]`` when nothing maps."""
+    claimed = {}
+    for entry in lineages or ():
+        for member in {m["coldkey"] for m in entry["members"]}:
+            claimed[member] = claimed.get(member, 0) + 1
+    entries = []
+    for entry in lineages or ():
+        names = [m["coldkey"] for m in entry["members"]]
+        ordered = [
+            name
+            for index, name in enumerate(names)
+            if name not in names[index + 1:] and (claimed[name] == 1 or name == entry["coldkey"])
+        ]
+        if len(ordered) > 1:
+            entries.append(
+                {
+                    "coldkey": public_key_of(entry["coldkey"]).hex(),
+                    "members": [public_key_of(name).hex() for name in ordered],
+                }
+            )
+    return sorted(entries, key=lambda entry: entry["coldkey"])
+
+
+def request_for(adapter, reference, policy, assignments=None, *, historical_evaluation=None):
     from ..reports.adjudication_contract import validate_request
     root = adapter._submitted_record_dir
     manifest = verify(root, reference)
@@ -613,7 +643,21 @@ def request_for(adapter, reference, policy, assignments=None):
             "report request needs raw daily evidence")
     chain = adapter.runner_chain
     observed = context["to_block"]
-    evaluation = chain.head_block()
+    finalized = chain.head_block()
+    evaluation = finalized
+    if historical_evaluation is not None:
+        # Preparation only: signing still requires separately reviewed,
+        # exact-request historical-close authority and full native replay.
+        from ..reports.adjudication_contract import _block
+        try:
+            _block(historical_evaluation, "historical evaluation", timestamp=True)
+        except (ValueError, TypeError, KeyError) as error:
+            raise ReportPublicationRefused("invalid historical evaluation") from error
+        evaluation = historical_evaluation["block_number"]
+        require(evaluation <= finalized, "historical evaluation is not finalized")
+        require(chain.block_hash(evaluation).removeprefix("0x") == historical_evaluation["block_hash"]
+                and chain.block_timestamp_ms(evaluation) == historical_evaluation["timestamp_ms"],
+                "historical evaluation differs from chain")
     require(evaluation >= observed, "report evaluation precedes scored identities")
     hotkeys = chain.seat_hotkeys(observed)
     registrations = chain.registration_blocks(observed)
@@ -647,6 +691,12 @@ def request_for(adapter, reference, policy, assignments=None):
                    scored_seats=seats)
     if assignments is not None:
         request["assignments"] = assignments
+    # Coldkey-swap lineage recorded with the scored calculation: lets an
+    # assignment or round roster taken before a swap match the same
+    # incarnation under its current coldkey. Absent when there is none.
+    entries = report_lineage((context.get("coldkey_lineage") or {}).get("lineages"))
+    if entries:
+        request["coldkey_lineage"] = entries
     validate_request(request)
     return request
 
@@ -803,7 +853,10 @@ def prepare_daily(adapter, vector):
         invoke.write_bytes(encoded(invocation))
         invoke.chmod(0o600)
         output = scratch / "package"
-        result = run_worker("adjudicate", "--invocation", invoke, "--output", output)
+        from ..reports.shared_window import eligible
+        import sys
+        options = ("--parallel-readers",) if sys.platform == "linux" and eligible(request) else ()
+        result = run_worker("adjudicate", "--invocation", invoke, "--output", output, *options)
         sha = result.get("manifest_sha256") if type(result) is dict else None
         validate_result(result, request, sha)
         replay = run_worker("adjudicate-verify", "--package", output,

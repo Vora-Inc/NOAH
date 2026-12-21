@@ -120,11 +120,10 @@ def reconcile_assignments(config, *, chain, allow_mainnet=False, submit_fn=None)
 
 
 def assignments_tick(config, document, *, authorized=False, allow_mainnet=False, chain=None,
-                     registration_block=None, resolver=None, prepare_fn=None, submit_fn=None):
+                     uid=None, resolver=None, prepare_fn=None, submit_fn=None):
     """Advance at most one transaction, preserving independent target journals."""
     from .assignments import assignment_for, schedule_for_target, template_from_document
     from .backing.chain_session import SubstrateChain
-    from .backing.keys import ss58_decode
     from .miner import status
 
     key, _ = assignment_identity(config)
@@ -143,8 +142,6 @@ def assignments_tick(config, document, *, authorized=False, allow_mainnet=False,
             return {'sent': False, 'action': 'reconciled', 'report': prior}
         now = chain.finalized_time_ms()
         document = validate_assignment_document(config, document, now // 1000)
-        hotkey = ss58_decode(config.miner_hotkey).hex()
-        coldkey = ss58_decode(config.coldkey).hex()
         supplements = None
         if getattr(config, 'late_joiner_assignments', False) is True:
             from .assignments import load_supplement_prefix
@@ -152,19 +149,15 @@ def assignments_tick(config, document, *, authorized=False, allow_mainnet=False,
             day_name = datetime.fromtimestamp(now // 1000, timezone.utc).date().isoformat()
             supplements = load_supplement_prefix(
                 Path(config.state_dir) / 'weekly-assignments', document, day_name, trusted_public_key=key)
-        if registration_block is None:
-            registration_block = _registration_block(
-                chain, document, config.miner_hotkey, use_head=supplements is not None)
+        if uid is None:
+            uid = _current_uid(chain, document, config.miner_hotkey)
         if supplements is not None:
             from .assignments import assignment_for_day
             from datetime import datetime, timezone
             day_name = datetime.fromtimestamp(now // 1000, timezone.utc).date().isoformat()
-            row = assignment_for_day(
-                document, supplements, day=day_name, hotkey=hotkey, coldkey=coldkey,
-                registration_block=registration_block, trusted_public_key=key)
+            row = assignment_for_day(document, supplements, day=day_name, uid=uid, trusted_public_key=key)
         else:
-            row = assignment_for(document, hotkey=hotkey, coldkey=coldkey,
-                                 registration_block=registration_block, trusted_public_key=key)
+            row = assignment_for(document, uid=uid, trusted_public_key=key)
         targets = [] if row is None else list(row['targets'])
         base = {'sent': False, 'targets': targets, 'week_start': document['week_start']}
         if not targets:
@@ -231,30 +224,22 @@ def assignments_tick(config, document, *, authorized=False, allow_mainnet=False,
             chain.substrate.close()
 
 
-def _registration_block(chain, document, hotkey, *, use_head=False):
+def _current_uid(chain, document, hotkey):
+    """The hotkey's UID at the finalized head, ``None`` when it is not registered.
+
+    Report assignments follow the UID, so a hotkey registered again since the
+    weekly roster uses its current UID, never the week-open one."""
     substrate = chain.substrate
-    block = '0x' + document['roster_block_hash']
-    def registered_at(pin):
-        uid = substrate.query('SubtensorModule', 'Uids', [document['mining_netuid'], hotkey], block_hash=pin).value
-        if uid is None:
-            return None
-        registered = substrate.query('SubtensorModule', 'BlockAtRegistration',
-                                     [document['mining_netuid'], uid], block_hash=pin).value
-        if type(registered) is not int:
-            raise ReportError('weekly assignments: registration block is unavailable')
-        return registered
-    week_registration = registered_at(block)
-    if week_registration is None:
-        if not use_head:
-            return None
-        head = substrate.rpc_request('chain_getFinalizedHead', [])
-        if not isinstance(head, dict) or 'error' in head or not isinstance(head.get('result'), str):
-            raise ReportError('weekly assignments: finalized registration is unavailable')
-        return registered_at(head['result'])
     head = substrate.rpc_request('chain_getFinalizedHead', [])
     if not isinstance(head, dict) or 'error' in head or not isinstance(head.get('result'), str):
         raise ReportError('weekly assignments: finalized registration is unavailable')
-    return week_registration if registered_at(head['result']) == week_registration else None
+    uid = substrate.query('SubtensorModule', 'Uids', [document['mining_netuid'], hotkey],
+                          block_hash=head['result']).value
+    if uid is None:
+        return None
+    if type(uid) is not int or not 0 <= uid < 65536:
+        raise ReportError('weekly assignments: registration UID is unavailable')
+    return uid
 
 
 def _reconcile(config, document, sender, allow_mainnet, chain):

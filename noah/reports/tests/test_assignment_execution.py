@@ -41,7 +41,7 @@ def forbidden(*args, **kwargs):
 
 
 def tick(config, document, chain, **kwargs):
-    return runner.assignments_tick(config, document, chain=chain, registration_block=10, **kwargs)
+    return runner.assignments_tick(config, document, chain=chain, uid=1, **kwargs)
 
 
 def _resolver(schedule, endpoints, day, require_pair=False):
@@ -162,14 +162,11 @@ def test_retained_results_remain_terminal_after_window(tmp_path, monkeypatch, fa
     assert len(result['reports']) == 3
 
 
-def test_absent_or_reregistered_miner_waits_for_next_roster():
-    responses = iter([None])
-    substrate = SimpleNamespace(query=lambda *a, **kw: SimpleNamespace(value=next(responses)))
+def test_absent_miner_has_no_uid():
+    substrate = SimpleNamespace(query=lambda *a, **kw: SimpleNamespace(value=None),
+                                rpc_request=lambda *a: {'result': '0x' + '22' * 32})
     document = dict(roster_block_hash='11' * 32, mining_netuid=2)
-    assert runner._registration_block(SimpleNamespace(substrate=substrate), document, 'hotkey') is None
-    responses = iter([1, 10, 1, 20])
-    substrate.rpc_request = lambda *a: {'result': '0x' + '22' * 32}
-    assert runner._registration_block(SimpleNamespace(substrate=substrate), document, 'hotkey') is None
+    assert runner._current_uid(SimpleNamespace(substrate=substrate), document, 'hotkey') is None
 
 
 def test_follow_does_not_start_tick_at_deadline(tmp_path, monkeypatch):
@@ -226,3 +223,51 @@ def test_cached_mixed_boundary_versions_preserve_assignment_journals(tmp_path, m
                   prepare_fn=forbidden, submit_fn=forbidden)
     assert result['action'] == 'complete' and len(result['reports']) == 3
     assert all(path.read_bytes() == raw for path, raw in saved.items())
+
+
+WEEK_PIN, HEAD_PIN = '0x' + '11' * 32, '0x' + '22' * 32
+
+
+def uids(week, head):
+    """A chain where the hotkey holds UID ``week`` at the roster block and ``head`` at the finalized head."""
+    blocks = {WEEK_PIN: week, HEAD_PIN: head}
+    asked = []
+    def query(module, storage, params, block_hash=None):
+        asked.append((storage, block_hash))
+        return SimpleNamespace(value=blocks[block_hash])
+    substrate = SimpleNamespace(query=query, rpc_request=lambda *a: {'result': HEAD_PIN})
+    return SimpleNamespace(substrate=substrate, asked=asked)
+
+
+REGISTRATION_DOCUMENT = dict(roster_block_hash='11' * 32, mining_netuid=2)
+
+
+def test_registered_again_since_sunday_uses_the_current_uid():
+    chain = uids(5, 9)
+    assert runner._current_uid(chain, REGISTRATION_DOCUMENT, 'hotkey') == 9
+    assert chain.asked == [('Uids', HEAD_PIN)]          # never the week-open UID
+
+
+def test_unchanged_miner_keeps_its_uid():
+    assert runner._current_uid(uids(5, 5), REGISTRATION_DOCUMENT, 'hotkey') == 5
+
+
+def test_brand_new_hotkey_reads_its_head_uid():
+    assert runner._current_uid(uids(None, 7), REGISTRATION_DOCUMENT, 'hotkey') == 7
+
+
+def test_deregistered_since_sunday_has_no_uid():
+    assert runner._current_uid(uids(5, None), REGISTRATION_DOCUMENT, 'hotkey') is None
+
+
+@pytest.mark.parametrize('value', [-1, 65536, '5', True])
+def test_malformed_uid_is_refused(value):
+    with pytest.raises(ReportError, match='registration UID'):
+        runner._current_uid(uids(None, value), REGISTRATION_DOCUMENT, 'hotkey')
+
+
+def test_unavailable_finalized_head_is_refused():
+    chain = uids(5, 5)
+    chain.substrate.rpc_request = lambda *a: {'error': 'down'}
+    with pytest.raises(ReportError, match='finalized registration'):
+        runner._current_uid(chain, REGISTRATION_DOCUMENT, 'hotkey')

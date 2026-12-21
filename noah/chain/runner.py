@@ -32,6 +32,13 @@ from .collateral import (
     settle_effect,
     well_formed,
 )
+from .coldkey_lineage import (
+    NotAColdkeySwapEvent,
+    coldkey_swaps_in_block,
+    record_swaps,
+    require_activation_coverage,
+)
+from .coldkey_lineage import record_scan as record_swap_scan
 from .deposits import Deposit, deposits_in_block
 from .emissions import epoch_pay_vectors, pay_event_present
 from .holdings import holding_for_coldkey
@@ -154,13 +161,18 @@ def run_day(
     progressive=False,
     finalize=True,
     sample_registered=False,
+    coldkey_lineage_from_day=None,
 ):
     """Read a block range into the day history and return its provenance.
 
     Read deposit, pay, registration and optional holding evidence at their own blocks.
     Recheck block identity before committing a read burst. Existing completed-day
     markers may skip work when may_resume is true; partial writes can remain after a
-    refusal, but the day must not be marked complete until the scan succeeds."""
+    refusal, but the day must not be marked complete until the scan succeeds.
+
+    ``coldkey_lineage_from_day`` (NOAH_COLDKEY_LINEAGE_FROM_DAY) turns on
+    coldkey-swap recording. Unset, this writes none of the lineage tables, so
+    the store stays readable by code that does not know them."""
     try:
         provenance = Provenance(sources=sources)
         provenance.configured("the Ark's address", "the run's settings")
@@ -177,6 +189,8 @@ def run_day(
                 f"{from_block}."
             )
 
+        if coldkey_lineage_from_day is not None:
+            require_activation_coverage(store, coldkey_lineage_from_day)
         history_state(day=day, from_block=from_block, to_block=to_block, outcome="scanning")
         if may_resume and store.day_was_scanned(day):
             if sample_registered:
@@ -249,10 +263,22 @@ def run_day(
                 last_time = (progress.last, _block_time(chain, progress.last, None))
                 day_time = last_time[1]
                 days_seen.add(day)
+        # Coldkey swaps ride on the event lists both readers already agreed,
+        # and are recorded only while lineage is configured. A swap event this
+        # decoder cannot read leaves the day's swap coverage unrecorded (lineage
+        # then refuses by name if it needs that day) rather than refusing
+        # collection, which never depended on swaps.
+        swaps_readable = coldkey_lineage_from_day is not None
         for block in range(start, to_block + 1):
             context = ReadContext(at_block=block, head_block=head)
             block_hash = chain.block_hash(block)
             events = chain.events(block)
+            swaps = []
+            if coldkey_lineage_from_day is not None:
+                try:
+                    swaps = coldkey_swaps_in_block(events, block=block, block_hash=block_hash)
+                except NotAColdkeySwapEvent:
+                    swaps_readable = False
 
             if attribute_deposits and block > 0:
                 extrinsics = chain.extrinsics(block)
@@ -289,7 +315,7 @@ def run_day(
             # with nothing in it does not need one. Fetching it for every block
             # was one wasted round trip per block, which over a day is more
             # traffic than everything else the runner does put together.
-            if deposits or is_epoch or registered_hotkeys:
+            if deposits or is_epoch or registered_hotkeys or swaps:
                 attribution = None
                 try:
                     timestamp = _block_time(chain, block, last_time)
@@ -358,7 +384,12 @@ def run_day(
                         epoch_pay_at_risk=attribution is not None and bool(attribution.paid),
                     )
 
-                if deposits or attribution is not None or registration_lock_reads is not None:
+                if (
+                    deposits
+                    or swaps
+                    or attribution is not None
+                    or registration_lock_reads is not None
+                ):
                     epoch_pay_at_risk = attribution is not None and bool(attribution.paid)
                     _check_not_reorged(
                         chain,
@@ -369,6 +400,8 @@ def run_day(
                         provenance=provenance,
                         context=context,
                     )
+
+                record_swaps(store, swaps, day=seen_day)
 
                 for deposit in deposits:
                     _record(store, deposit, timestamp, netuid)
@@ -415,11 +448,24 @@ def run_day(
 
             if progress is not None:
                 progress.advance(block, block_hash, observed_receipts)
+                # Swap coverage advances with the resume cursor, so a day
+                # interrupted and resumed from this block stays contiguous.
+                if swaps_readable:
+                    record_swap_scan(
+                        store, day=day, day_from_block=from_block, started_at=start,
+                        through_block=block,
+                    )
             previous = (block, block_hash)
             provenance.read("blockRead", context)
             if (block - from_block + 1) % 256 == 0:
                 history_state(day=day, height=block, from_block=from_block, to_block=to_block,
                               head_block=head, outcome="scanning")
+
+        if swaps_readable and start <= to_block:
+            record_swap_scan(
+                store, day=day, day_from_block=from_block, started_at=start,
+                through_block=to_block,
+            )
 
         _sample_holdings(
             store,

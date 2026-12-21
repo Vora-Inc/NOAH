@@ -538,3 +538,28 @@ class EveryValueEchoIsScrubbed(unittest.TestCase):
     def test_a_plain_path_is_still_named(self):
         message = self.error_for("NOAH_ENDPOINT_2_FILE", "/nonexistent/endpoint-2")
         self.assertIn("/nonexistent/endpoint-2", message)
+
+
+class ColdkeyLineageFromDay(unittest.TestCase):
+    def test_unset_by_default(self):
+        self.assertIsNone(Settings.from_mapping(COMPLETE).coldkey_lineage_from_day)
+        self.assertIsNone(
+            Settings.from_mapping(with_value("NOAH_COLDKEY_LINEAGE_FROM_DAY", "")).coldkey_lineage_from_day
+        )
+
+    def test_a_day_number_is_carried_through(self):
+        settings = Settings.from_mapping(with_value("NOAH_COLDKEY_LINEAGE_FROM_DAY", " 1400 "))
+        self.assertEqual(settings.coldkey_lineage_from_day, 1400)
+
+    def test_anything_else_is_refused_by_name(self):
+        for bad in ("-1", "1.5", "day 3", "0x10"):
+            with self.subTest(bad=bad), self.assertRaises(BadSetting) as caught:
+                Settings.from_mapping(with_value("NOAH_COLDKEY_LINEAGE_FROM_DAY", bad))
+            self.assertIn("NOAH_COLDKEY_LINEAGE_FROM_DAY", str(caught.exception))
+
+    def test_an_adapter_without_lineage_records_no_lineage_evidence(self):
+        from ..chain_adapter import ChainAdapter
+
+        adapter = ChainAdapter.__new__(ChainAdapter)
+        adapter._coldkey_lineage = None
+        self.assertIsNone(adapter.coldkey_lineage_evidence(10))

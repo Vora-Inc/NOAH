@@ -189,7 +189,7 @@ def test_assignment_history_uses_full_incarnation_for_report_bonus(change):
     value = _request_with_assignment_history(change)
     validate_request(value)
     seat = value['scored_seats'][0]
-    verdict = {k: seat[k] for k in ('hotkey', 'coldkey', 'registration_block')}
+    verdict = {k: seat[k] for k in ('uid', 'hotkey', 'coldkey', 'registration_block')}
     verdict.update(effect='preserve', outcome='verified', status='verified', reason='exact_match')
     artifacts = [{'contract': c, 'verdicts': {'rows': [verdict]}}
                  for c in value['policy']['required_rounds']]

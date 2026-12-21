@@ -66,6 +66,60 @@ def test_unready_calculation_names_the_reason_code(case):
     assert 'secret' not in str(raised.value)
 
 
+OLD_OWNER = b'\x55' * 32
+
+
+def test_snapshot_accepts_a_coldkey_swapped_after_snapshot_b(case):
+    c, r, _, _ = case
+    rpc = _snapshot_rpc(c, r)
+    rpc.owner = ss58_encode(OLD_OWNER)            # owner at B; swapped to the configured coldkey since
+    assert miner.check_snapshot(c, r, rpc) == OLD_OWNER
+    rpc.head_owner = ss58_encode(OLD_OWNER)       # not swapped: the configured coldkey owns nothing
+    with pytest.raises(ReportError, match='owner'):
+        miner.check_snapshot(c, r, rpc)
+    rpc.head_owner = ss58_encode(b'\x66' * 32)   # swapped to someone else
+    with pytest.raises(ReportError, match='owner'):
+        miner.check_snapshot(c, r, rpc)
+    rpc.head_owner = None
+    with pytest.raises(ReportError, match='owner'):
+        miner.check_snapshot(c, r, rpc)
+
+
+def _swapped_compute(engine):
+    def compute(config, contract, inventory=None, snapshot=None):
+        snapshot['coldkey'] = OLD_OWNER.hex()
+        return engine
+    return compute
+
+
+def test_a_swapped_miner_prepares_and_sends_its_own_report(case, monkeypatch):
+    c, r, chain, e = case
+    monkeypatch.setattr(miner, 'compute_report', _swapped_compute(e))
+    miner.prepare_report(c, r, 90, 3)
+    directory = state_directory(c, r)
+    from noah.reports.backing.prepare import load_prepared
+    prepared = load_prepared(directory / 'prepared.json')
+    assert prepared.submission.coldkey == OLD_OWNER    # names the owner at snapshot B
+    assert prepared.submission.hotkey == b'\x33' * 32
+    assert json.loads((directory / 'snapshot-owner.json').read_text()) == {'coldkey': OLD_OWNER.hex()}
+    assert miner.submit_tick(c, r, chain=chain, authorized=True, signer_factory=sign)['sent']
+
+
+def test_an_unswapped_miner_records_no_snapshot_owner(case):
+    c, r, _, _ = case
+    prepare(case)
+    assert not (state_directory(c, r) / 'snapshot-owner.json').exists()
+
+
+def test_a_report_under_another_coldkey_without_the_record_is_refused(case, monkeypatch):
+    c, r, chain, e = case
+    monkeypatch.setattr(miner, 'compute_report', _swapped_compute(e))
+    miner.prepare_report(c, r, 90, 3)
+    (state_directory(c, r) / 'snapshot-owner.json').unlink()
+    with pytest.raises(ReportError, match='another miner'):
+        miner.submit_tick(c, r, chain=chain, authorized=True, signer_factory=no_sign)
+
+
 def test_hotkey_is_unlocked_once_per_process(case, monkeypatch):
     c, r, chain, _ = case
     c.wallet_name, c.hotkey_name, c.wallet_path = 'wallet', 'hotkey', None
@@ -191,20 +245,27 @@ def test_wrong_ark_or_timestamp_calculation_never_prepares(case):
         prepare(case)
 
 
-def test_snapshot_requires_finality_registration_and_owner(case):
-    c,r,_,_=case
+def _snapshot_rpc(c, r):
     class RPC:
-        finalized=r['block_number']; owner=c.coldkey; uid=0
+        finalized=r['block_number']; owner=c.coldkey; head_owner=c.coldkey; uid=0
         def get_block_hash(self,n): return '0x'+(r['genesis_hash'] if n==0 else r['block_hash'])
         def rpc_request(self,*_):return {'result':'head'}
         def get_block_header(self,*_):return {'header':{'number':hex(self.finalized)}}
         def query(self,module,name,params=None,**kw):
+            if kw['block_hash']=='head':
+                assert name=='Owner'
+                return NS(value=self.head_owner)
             assert kw['block_hash']=='0x'+r['block_hash']
             return NS(value=r['block_timestamp_ms'] if name=='Now' else self.owner if name=='Owner' else self.uid)
-    rpc=RPC(); miner.check_snapshot(c,r,rpc)
+    return RPC()
+
+
+def test_snapshot_requires_finality_registration_and_owner(case):
+    c,r,_,_=case
+    rpc=_snapshot_rpc(c,r); assert miner.check_snapshot(c,r,rpc)==b'\x44'*32
     rpc.finalized-=1
     with pytest.raises(ReportError,match='finalized'): miner.check_snapshot(c,r,rpc)
-    rpc.finalized+=1;rpc.owner=ss58_encode(b'z'*32)
+    rpc.finalized+=1;rpc.owner=ss58_encode(b'z'*32);rpc.head_owner=rpc.owner
     with pytest.raises(ReportError,match='owner'): miner.check_snapshot(c,r,rpc)
     rpc.owner=c.coldkey;rpc.uid=None
     with pytest.raises(ReportError,match='registration'): miner.check_snapshot(c,r,rpc)

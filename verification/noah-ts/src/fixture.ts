@@ -53,6 +53,8 @@ export interface Fixture {
   evalDay: bigint;
   dials: Dials;
   miners: MinerInput[];
+  /** Seated uids paid zero today because of a coldkey swap (optional field). */
+  zeroPayUids: Set<number>;
 }
 
 // ---------- JSON loading / strict validation ----------
@@ -143,6 +145,8 @@ function exactKeys(o: J, required: readonly string[], path: string): void {
 }
 
 const ROOT_KEYS = ["schema", "name", "dayEpochTs", "evalDay", "dials", "miners"] as const;
+/** Optional root field, present only when non-empty (noah.scoring.fixture_io.ZERO_PAY_FIELD). */
+export const ZERO_PAY_FIELD = "coldkeySwapZeroPayUids";
 const DIAL_KEYS = [
   "targetFp", "harshness", "capFp", "halfLifeDays",
   "streakCeilingFp", "streakRampDays", "ongoingHoldRao",
@@ -292,7 +296,7 @@ export function parseStrict(jsonText: string): unknown {
 
 export function loadFixture(jsonText: string, expectedSchema = "noah-fixture/6", earningsAuthoritative = false): Fixture {
   const root = obj(parseStrict(jsonText), "$");
-  exactKeys(root, ROOT_KEYS, "$");
+  exactKeys(root, Object.hasOwn(root, ZERO_PAY_FIELD) ? [...ROOT_KEYS, ZERO_PAY_FIELD] : ROOT_KEYS, "$");
   if (root.schema !== expectedSchema) {
     fail("$.schema", `expected ${JSON.stringify(expectedSchema)}, got ${JSON.stringify(root.schema)}`);
   }
@@ -311,11 +315,23 @@ export function loadFixture(jsonText: string, expectedSchema = "noah-fixture/6",
     if (seen.has(m.uid)) fail(`$.miners[${i}].uid`, `duplicate uid ${m.uid}`);
     seen.add(m.uid);
   }
+  const zeroPayUids = new Set<number>();
+  if (Object.hasOwn(root, ZERO_PAY_FIELD)) {
+    const value = root[ZERO_PAY_FIELD];
+    if (
+      !Array.isArray(value) || value.length === 0 ||
+      value.some((u, i) => !Number.isSafeInteger(u) || u < 0 || !seen.has(u) || (i > 0 && u <= value[i - 1]))
+    ) {
+      fail(`$.${ZERO_PAY_FIELD}`, "expected a non-empty ascending list of seated uids");
+    }
+    for (const u of value as number[]) zeroPayUids.add(u);
+  }
   return {
     name: safeName(root.name, "$.name"),
     dayEpochTs: big(root.dayEpochTs, "$.dayEpochTs"),
     evalDay,
     dials: parseDials(root.dials, "$.dials"),
     miners,
+    zeroPayUids,
   };
 }

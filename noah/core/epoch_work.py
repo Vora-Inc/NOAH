@@ -26,6 +26,7 @@ def configure(adapter, settings):
     adapter.scoring_mode = validate_configuration(settings)
     adapter.epoch_collection = settings.epoch_collection
     adapter.epoch_republication = settings.epoch_republication
+    adapter.coldkey_lineage_from_day = getattr(settings, "coldkey_lineage_from_day", None)
     from ..points.onboarding import no_pool_mode
     if no_pool_mode(adapter):
         from ..chain.entry_history import configure as configure_history
@@ -93,6 +94,7 @@ def collect(adapter, head):
                 getattr(adapter, "entry_history_policy", None) is not None
                 or getattr(adapter, "starter_entry_policy", None) is not None
             ),
+            coldkey_lineage_from_day=getattr(adapter, "coldkey_lineage_from_day", None),
         )
         return {"day": day, "collected_through": target, "target_head": head}
     finally:
@@ -197,7 +199,7 @@ def republish(adapter, epoch, head, *, before_send=lambda: None):
 
 
 def confirmed_refresh_block(adapter, block, scoring_day):
-    """Attribute EVERY matching event to a verified older daily refresh.
+    """Attribute EVERY matching event to a verified older publication.
 
     A send checked before midnight may land afterward. It is neither an unknown
     send nor today's daily result. Never exempt a whole block based on just one
@@ -213,6 +215,39 @@ def confirmed_refresh_block(adapter, block, scoring_day):
     indices = set()
     source_day = scoring_day - 1
     try:
+        # An explicitly authorized late daily close can land after the next
+        # day's end. Its canonical receipt identifies that older day's exact
+        # transaction; it is not the next day's publication. This only
+        # reconciles an existing receipt and never authorizes a late send.
+        for path in root.glob("day-*.submitted.json"):
+            record = json.loads(path.read_text())
+            if type(record) is not dict or record.get("block") != block:
+                continue
+            marker = record["direct_intent"]
+            if marker.get("result", {}).get("block") != block:
+                return False
+            day = marker.get("day")
+            if type(day) is not int or day < 0 or day >= scoring_day:
+                continue
+            if (path.name != f"day-{day}.submitted.json"
+                    or record.get("day") != day
+                    or marker.get("refresh_epoch") is not None
+                    or marker.get("successor_kind") is not None):
+                return False
+            adapter._check_direct_identity(marker)
+            reference = marker.get("calculation_evidence")
+            if reference is None:
+                return False
+            manifest = verify(root, reference)
+            if (manifest["day"] != day or manifest["netuid"] != adapter.netuid
+                    or manifest["genesis_hash"] != adapter.runner_chain.genesis_hash()
+                    or manifest["publishable_weights_u16"] != marker["vector"]):
+                return False
+            evidence = reconcile(adapter.reader, marker, finalized_chain=adapter.runner_chain)
+            if any(record.get(key) != evidence[key]
+                   for key in ("block", "block_hash", "extrinsic_index")):
+                return False
+            indices.add(evidence["extrinsic_index"])
         # An outage refresh can use a source two scoring days old when its
         # inclusion crosses midnight. Receipt discovery is not authorization
         # to send stale weights: every candidate still requires exact proof.

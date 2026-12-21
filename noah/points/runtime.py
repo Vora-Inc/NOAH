@@ -12,7 +12,7 @@ from ..chain.foreign_value import ForeignDepositUnpriced
 from ..chain.sources import Refusal, SourceDisagreement, SourceLied, Unverified
 from ..core.calculation_record import digest, encoded
 from ..core.settings import SettingsError
-from . import amendment, ema_policy, onboarding, state_files
+from . import amendment, ema_policy, onboarding, state_files, swap_lineage
 from .collector import Collector
 from .engine import POLICY, evaluate
 from .migration import validate
@@ -613,7 +613,7 @@ class RuntimePolicy:
         for row in fixture["miners"]:
             if row["uid"] is None:
                 continue
-            pair = (row["coldkey"], hotkeys[row["uid"]])
+            pair = RuntimePolicy._baseline_pair(self, fixture, row["coldkey"], hotkeys[row["uid"]])
             saved = old.get(pair)
             if saved is None:
                 # firstActivityDay can be wallet-wide. A fresh hotkey may have
@@ -665,6 +665,7 @@ class RuntimePolicy:
             prefix.pop("pointsOwners", None)
             prefix.pop("pointsPricing", None)
             prefix.pop("pointsPricingBoundary", None)
+            prefix.pop(swap_lineage.FIELD, None)
             prefix.pop(onboarding.SWITCH_FIELD, None)
             prefix.pop(onboarding.MAINTENANCE_FIELD, None)
             prefix.pop(onboarding.REGISTRATION_FIELD, None)
@@ -674,6 +675,19 @@ class RuntimePolicy:
             if state != {k: str(v) for k, v in saved["state"].items()}:
                 raise Refusal("pre-migration identity history changed")
         return True
+
+    def _baseline_pair(self, fixture, coldkey, hotkey):
+        """The cutoff-time identity of a current seat. A coldkey swap after the
+        cutoff keeps the baseline of the lineage member that owned at the
+        cutoff block (noah.points.swap_lineage); otherwise the pair itself.
+
+        Callers use ``RuntimePolicy._baseline_pair(self, ...)``: backup and
+        zero-predecessor checks run these methods on a stand-in object that
+        carries only ``migration`` and the baselines."""
+        if swap_lineage.FIELD not in fixture:
+            return (coldkey, hotkey)
+        block = self.migration["cutoff_block"]
+        return (swap_lineage.owner_at(fixture, coldkey, block), hotkey)
 
     @staticmethod
     def _empty_lineage(saved):
@@ -708,7 +722,7 @@ class RuntimePolicy:
         for row in fixture["miners"]:
             if row["uid"] is None:
                 continue
-            saved = old.get((row["coldkey"], hotkeys[row["uid"]]))
+            saved = old.get(RuntimePolicy._baseline_pair(self, fixture, row["coldkey"], hotkeys[row["uid"]]))
             if saved is not None:
                 if int(row["firstActivityDay"]) > self.migration[
                     "cutoff_day"
