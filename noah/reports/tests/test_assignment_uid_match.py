@@ -169,7 +169,7 @@ def test_the_validator_follows_the_uid_after_a_coldkey_swap(tmp_path):
     rows = merged_assignments(week, produced, TUESDAY, trusted_public_key=key)
     sunday_row = week['assignments'][0]
     seat = _seat(sunday_row, coldkey=NEW_HEX)
-    request = {'assignments': rows}
+    request = {'assignment_match_version': 'uid-hotkey-registration-v2', 'assignments': rows}
     assert _assigned_targets(request, seat) == set(sunday_row['targets'])
     decision, contracts = _decision(seat, sunday_row['targets'])
     request['policy'] = {'required_rounds': contracts}
@@ -187,7 +187,7 @@ def test_the_validator_uses_the_later_daily_row_for_a_replaced_uid(tmp_path):
     rows = merged_assignments(week, produced, TUESDAY, trusted_public_key=key)
     later = produced[1]['assignments'][0]
     assert latest_row_for_uid(rows, 1) == later
-    request = {'assignments': rows}
+    request = {'assignment_match_version': 'uid-hotkey-registration-v2', 'assignments': rows}
     assert _assigned_targets(request, _seat(later)) == set(later['targets'])
     decision, contracts = _decision(_seat(later), later['targets'])
     request['policy'] = {'required_rounds': contracts}

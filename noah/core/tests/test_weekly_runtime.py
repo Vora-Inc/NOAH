@@ -126,6 +126,8 @@ def test_historical_request_preparation_keeps_real_creation_separate_from_select
     original = verify(p.root, p.raw)
     current = runtime.request_for(p.a, p.raw, policy, assignments)
     historical = runtime.request_for(p.a, p.raw, policy, assignments, historical_evaluation=selected)
+    assert current['assignment_match_version'] == 'uid-hotkey-registration-v2'
+    assert historical['assignment_match_version'] == current['assignment_match_version']
     assert current['evaluation']['block_number'] == 16020
     assert historical['evaluation'] == selected
     assert historical['calculation'] == current['calculation']

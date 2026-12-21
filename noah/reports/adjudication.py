@@ -268,8 +268,8 @@ def _assigned_targets(request, seat):
         return None
     # Assignments follow the UID; a coldkey swap keeps it. A UID dealt again
     # in a later daily file uses that later row.
-    from .assignments import latest_row_for_uid
-    row = latest_row_for_uid(request['assignments'], seat['uid'])
+    from .assignments import assignment_row_for_request
+    row = assignment_row_for_request(request, seat)
     return set() if row is None else set(row['targets'])
 
 
@@ -288,9 +288,12 @@ def resolve_seats(request, artifacts):
                 # A coldkey swap keeps the UID, the hotkey and the registration,
                 # so the coldkey is not compared. A replaced UID has a new hotkey
                 # and registration, so it never takes the old holder's result.
-                wanted = tuple(seat[key] for key in ('uid', 'hotkey', 'registration_block'))
+                from .assignments import uid_matching
+                fields = (('uid', 'hotkey', 'registration_block') if uid_matching(request)
+                          else ('hotkey', 'coldkey', 'registration_block'))
+                wanted = tuple(seat[key] for key in fields)
                 matches = [member for member in artifact['verdicts']['rows']
-                           if tuple(member.get(key) for key in ('uid', 'hotkey', 'registration_block')) == wanted]
+                           if tuple(member.get(key) for key in fields) == wanted]
                 require(len(matches) == 1, 'scored incarnation absent or ambiguous in snapshot roster')
                 row.update({field: matches[0][field] for field in ('effect', 'outcome', 'status', 'reason')})
             rounds.append(row)

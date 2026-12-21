@@ -678,6 +678,7 @@ def request_for(adapter, reference, policy, assignments=None, *, historical_eval
                           registration_day=(chain.block_timestamp(registration) - adapter.day_anchor_ts) // 86400,
                           observed_at={"block_number": observed,
                                        "block_hash": chain.block_hash(observed).removeprefix("0x")}))
+    from ..reports.adjudication_contract import ASSIGNMENT_MATCH_FIELD, UID_MATCH_VERSION
     request = dict(schema="noah.report-adjudication-request/1", policy=policy,
                    policy_sha256=semantic_digest(policy),
                    genesis_hash=manifest["genesis_hash"].removeprefix("0x"),
@@ -689,6 +690,7 @@ def request_for(adapter, reference, policy, assignments=None, *, historical_eval
                    calculation={"reference": reference,
                                 "fixture_sha256": manifest["artifacts"]["fixture"]["sha256"]},
                    scored_seats=seats)
+    request[ASSIGNMENT_MATCH_FIELD] = UID_MATCH_VERSION
     if assignments is not None:
         request["assignments"] = assignments
     # Coldkey-swap lineage recorded with the scored calculation: lets an

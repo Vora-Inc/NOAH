@@ -14,6 +14,8 @@ from .gate import eval_day_for_close
 from .verification import validate_round
 
 REQUEST_SCHEMA = 'noah.report-adjudication-request/1'
+UID_MATCH_VERSION = 'uid-hotkey-registration-v2'
+ASSIGNMENT_MATCH_FIELD = 'assignment_match_version'
 INVOCATION_SCHEMA = 'noah.report-adjudication-invocation/1'
 POLICY_SCHEMA = 'noah.report-policy/1'
 MAX_REQUEST_BYTES = 2 * 1024 * 1024
@@ -152,7 +154,9 @@ def validate_request(request):
                'day_anchor_ts evaluation calculation scored_seats'.split())
     keys = set(request) if type(request) is dict else set()
     optional = keys - base
-    require(base <= keys and optional <= {'assignments', 'coldkey_lineage'}, 'request fields')
+    require(base <= keys and optional <= {'assignments', 'coldkey_lineage', ASSIGNMENT_MATCH_FIELD}, 'request fields')
+    if ASSIGNMENT_MATCH_FIELD in request:
+        require(request[ASSIGNMENT_MATCH_FIELD] == UID_MATCH_VERSION, 'assignment match version')
     if 'coldkey_lineage' in request:
         require(type(request['coldkey_lineage']) is list, 'coldkey lineage')
         lineage_map(request)

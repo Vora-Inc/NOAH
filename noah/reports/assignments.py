@@ -287,6 +287,22 @@ def latest_row_for_uid(rows, uid):
     return found
 
 
+def uid_matching(request):
+    """Only explicitly versioned requests use the new UID matching rule."""
+    from .adjudication_contract import ASSIGNMENT_MATCH_FIELD, UID_MATCH_VERSION
+    return request.get(ASSIGNMENT_MATCH_FIELD) == UID_MATCH_VERSION
+
+
+def assignment_row_for_request(request, seat):
+    """Preserve old frozen requests; new requests select the latest UID row."""
+    rows = request['assignments']
+    if uid_matching(request):
+        return latest_row_for_uid(rows, seat.get('uid'))
+    identity = tuple(seat.get(key) for key in ('hotkey', 'coldkey', 'registration_block'))
+    return next((row for row in rows if tuple(row[key] for key in
+                 ('hotkey', 'coldkey', 'registration_block')) == identity), None)
+
+
 def assignment_for(document, *, uid, trusted_public_key):
     verify_week(document, trusted_public_key=trusted_public_key)
     return latest_row_for_uid(document['assignments'], uid)
@@ -301,7 +317,7 @@ def earns_reporting_bonus(decision, request):
     """
     if 'assignments' not in request:
         return decision.get('outcome') == 'verified'
-    row = latest_row_for_uid(request['assignments'], decision.get('uid'))
+    row = assignment_row_for_request(request, decision)
     targets = [] if row is None else list(row['targets'])
     if len(targets) != MAX_ASSIGNED or len(set(targets)) != MAX_ASSIGNED:
         return False

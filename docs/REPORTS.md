@@ -586,6 +586,14 @@ request and externally approved manifest hash. The exporter authenticates their
 pinned bytes and replays report evidence; weekly signature and selection-authority
 checks belong to the validator. It does not independently repeat those checks.
 
+New adjudication requests explicitly bind `assignment_match_version` to
+`uid-hotkey-registration-v2`. These requests use UID assignment selection and
+match report verdicts by UID, hotkey and registration block across coldkey
+swaps. Retained requests without this field keep their original matching by
+hotkey, coldkey and registration block, including bonus eligibility and public
+counts. Their request bytes, package manifests and published weights are never
+rewritten to adopt the new rule. Unknown matching versions are refused.
+
 ```sh
 noah-validator reports export-public --request semantic-request.json \
   --package private-package --manifest-sha256 "$MANIFEST_SHA256" \

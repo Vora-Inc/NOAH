@@ -195,6 +195,7 @@ class PublicExportTests(unittest.TestCase):
         self.assertNotIn("assignments", json.dumps(report))
 
     def test_assignment_selection_uses_the_uid_and_round(self):
+        self.request["assignment_match_version"] = "uid-hotkey-registration-v2"
         self.assign_first()
         original = deepcopy(self.request["assignments"][0])
         # Assignments follow the UID; a coldkey swap keeps it, so the row's

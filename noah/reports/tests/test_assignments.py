@@ -150,7 +150,7 @@ def _bonus_request(targets, outcomes):
                 'outcome': 'verified',
                 'rounds': [{'round_sha256': digest(contract), 'outcome': outcome, 'reason': 'exact_match'}
                            for contract, outcome in zip(contracts, outcomes)]}
-    request = {'assignments': [{'uid': 4, 'hotkey': 'aa' * 32, 'coldkey': 'bb' * 32, 'registration_block': 3,
+    request = {'assignment_match_version': 'uid-hotkey-registration-v2', 'assignments': [{'uid': 4, 'hotkey': 'aa' * 32, 'coldkey': 'bb' * 32, 'registration_block': 3,
                                 'targets': list(targets)}],
                'policy': {'required_rounds': contracts}}
     return decision, request

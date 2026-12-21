@@ -296,16 +296,21 @@ def project_verified_round(artifact, summary, *, request, request_sha256, publis
             validate_request(request)
         except (ValueError, TypeError, KeyError) as exc:
             raise PublicExportError("report public export: invalid assignment request") from exc
-        from .assignments import latest_row_for_uid
+        from .assignments import assignment_row_for_request, uid_matching
 
-        # Assignments follow the UID (a coldkey swap keeps it); a UID dealt
-        # again in a later daily file uses that later row.
-        assigned = set()
-        for uid in {member[0] for member in members}:
-            row = latest_row_for_uid(request["assignments"], uid)
-            if row is not None and contract["reported_netuid"] in row["targets"]:
-                assigned.add(uid)
-        counted_members = {member for member in members if member[0] in assigned}
+        if uid_matching(request):
+            counted_members = set()
+            for member in members:
+                seat = dict(zip(('uid', 'hotkey', 'coldkey', 'registration_block'), member))
+                row = assignment_row_for_request(request, seat)
+                if row is not None and contract['reported_netuid'] in row['targets']:
+                    counted_members.add(member)
+        else:
+            # Frozen unversioned requests retain the original projection too.
+            assigned = {(row['hotkey'], row['coldkey'], row['registration_block'])
+                        for row in request['assignments']
+                        if contract['reported_netuid'] in row['targets']}
+            counted_members = {member for member in members if member[1:] in assigned}
     counts = dict.fromkeys(COUNT_KEYS, 0)
     for row in rows:
         status, reason = row.get("status"), row.get("reason")
