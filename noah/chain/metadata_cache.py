@@ -10,10 +10,11 @@ A missing, unreadable, truncated or altered copy therefore falls back to the
 download. Nothing is accepted because of the cache alone, and a copy is saved
 only after the download matched the approval.
 
-Directory: ``NOAH_RUNTIME_METADATA_CACHE`` when set (empty turns the cache
-off), else ``$XDG_CACHE_HOME/noah/runtime-metadata``, else
-``~/.cache/noah/runtime-metadata``. If it cannot be read or written, every
-check downloads, as before.
+The directory belongs to the current OS account: its registered home followed
+by ``.cache/noah/runtime-metadata``. Environment values cannot choose paths.
+``NOAH_RUNTIME_METADATA_CACHE`` accepts ``1``, ``true`` or ``on`` to enable;
+an empty or other value disables caching. Unset enables it on Unix. If the
+account directory cannot be resolved/read/written, checks download as before.
 """
 
 import hashlib
@@ -28,13 +29,23 @@ _HASH = re.compile(r"0x[0-9a-fA-F]{64}\Z")
 _SHA = re.compile(r"[0-9a-f]{64}\Z")
 
 
+def _account_directory():
+    if os.name != "posix":
+        return None
+    import pwd
+
+    try:
+        home = pwd.getpwuid(os.geteuid()).pw_dir
+    except (KeyError, OSError):
+        return None
+    return Path(home) / ".cache" / "noah" / "runtime-metadata"
+
+
 def directory():
-    if ENV in os.environ:
-        value = os.environ[ENV].strip()
-        return Path(value) if value else None
-    base = os.environ.get("XDG_CACHE_HOME", "").strip()
-    root = Path(base) if base else Path.home() / ".cache"
-    return root / "noah" / "runtime-metadata"
+    # The value controls only the toggle; never feed it to a path operation.
+    if ENV in os.environ and os.environ[ENV].strip().lower() not in {"1", "true", "on"}:
+        return None
+    return _account_directory()
 
 
 def _path(genesis, code_hash):
@@ -65,7 +76,7 @@ def load(genesis, code_hash, approved_sha256):
 
 def save(genesis, code_hash, data, approved_sha256):
     """Keep a downloaded copy, only when it matched the approval."""
-    if not isinstance(data, (bytes, bytearray)):
+    if not isinstance(data, (bytes, bytearray)) or len(data) > MAX_BYTES:
         return
     if not isinstance(approved_sha256, str) or hashlib.sha256(data).hexdigest() != approved_sha256:
         return
@@ -73,7 +84,7 @@ def save(genesis, code_hash, data, approved_sha256):
     if path is None:
         return
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
         try:
             with os.fdopen(fd, "wb") as handle:

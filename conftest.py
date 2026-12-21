@@ -62,6 +62,8 @@ def backstop():
 def _isolate_runtime_metadata_cache(tmp_path_factory, monkeypatch):
     """Each test gets its own empty runtime metadata cache, so a copy saved by one
     test can never stand in for a metadata download a later test expects."""
-    monkeypatch.setenv(
-        "NOAH_RUNTIME_METADATA_CACHE", str(tmp_path_factory.mktemp("runtime-metadata"))
-    )
+    from noah.chain import metadata_cache
+
+    root = tmp_path_factory.mktemp("runtime-metadata")
+    monkeypatch.delenv("NOAH_RUNTIME_METADATA_CACHE", raising=False)
+    monkeypatch.setattr(metadata_cache, "_account_directory", lambda: root)

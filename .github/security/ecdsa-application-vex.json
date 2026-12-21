@@ -64,7 +64,7 @@
     },
     "conftest.py": {
       "mode": "100644",
-      "sha256": "34290fdfe08a11d768fc2f06727a8a59f53f75cd33cb85b38b10baf9eafd7cd2"
+      "sha256": "67fdcbfb4efa23aa41fb36368297072889d46a42e1eabcdb1adf82cb360c2bb5"
     },
     "constraints.txt": {
       "mode": "100644",
@@ -552,7 +552,7 @@
     },
     "noah/chain/metadata_cache.py": {
       "mode": "100644",
-      "sha256": "2df067bedcd54b6a06ea40d77537d4eb6a29b7c5e1a589f3ee8b70d483bd23c6"
+      "sha256": "767b3cb7a4d1030b8b32ad597728dafb9ca31ea1314261a77cd628ea856611b3"
     },
     "noah/chain/migration_fields.py": {
       "mode": "100644",
@@ -768,7 +768,7 @@
     },
     "noah/chain/tests/test_metadata_cache.py": {
       "mode": "100644",
-      "sha256": "9e989bd7e51aea68459e49c302357b898930709d3f7e17152b82a6c349a7aacc"
+      "sha256": "965b2ff677d44c9fe5b2d07fcf7ad1335f538a601d5155d94bbfae344130fde5"
     },
     "noah/chain/tests/test_nofault.py": {
       "mode": "100644",
@@ -3437,7 +3437,7 @@
   },
   "review": {
     "date": "2026-12-21",
-    "evidence_sha256": "6d5ea5c9fda91679573a98d3569327dfb04cfeb815d10f07accf07b1643a5c97",
+    "evidence_sha256": "65ef7611961dc28d79ec5b768482e9adefeff60253875e3b5c16ffb8fe56d090",
     "owner": "NOAH public release delta review",
     "status": "reviewed"
   },

@@ -12,6 +12,8 @@ from noah.chain import burn_context as burn
 from noah.chain import metadata_cache
 from noah.chain.tests.test_burn_context import BLOCK, FRAME, GENESIS, META, PIN, RPC
 
+ACCOUNT_DIRECTORY = metadata_cache._account_directory
+
 
 def downloads(rpc):
     return sum(1 for method, _ in rpc.calls if method == "state_call")
@@ -22,7 +24,7 @@ def code_hash_reads(rpc):
 
 
 def saved_files():
-    return sorted(Path(os.environ["NOAH_RUNTIME_METADATA_CACHE"]).glob("*.metadata"))
+    return sorted(metadata_cache.directory().glob("*.metadata"))
 
 
 def test_first_check_downloads_and_stores_second_check_does_not_download():
@@ -44,6 +46,9 @@ def test_saved_copy_survives_a_restart():
         "rpc = RPC(); burn.read(rpc, BLOCK, PIN, 82)\n"
         "print(sum(1 for m, _ in rpc.calls if m == 'state_call'))\n"
     ) % str(Path(__file__).resolve().parents[3])
+    root = str(metadata_cache.directory())
+    patch = "from noah.chain import metadata_cache\nfrom pathlib import Path\nmetadata_cache._account_directory=lambda:Path(%r)\n" % root
+    script = script.replace("from noah.chain import burn_context as burn\n", patch + "from noah.chain import burn_context as burn\n")
     out = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True,
                          env=dict(os.environ), check=True)
     assert out.stdout.strip() == "0"
@@ -83,7 +88,7 @@ def test_corrupt_saved_copy_still_refuses_wrong_metadata():
 def test_unwritable_cache_directory_behaves_as_before(tmp_path, monkeypatch):
     blocker = tmp_path / "file"
     blocker.write_text("x")
-    monkeypatch.setenv("NOAH_RUNTIME_METADATA_CACHE", str(blocker / "cache"))
+    monkeypatch.setattr(metadata_cache, "_account_directory", lambda: blocker / "cache")
     for _ in range(2):
         rpc = RPC()
         burn.read(rpc, BLOCK, PIN, 82)
@@ -96,6 +101,31 @@ def test_cache_off_when_directory_setting_is_empty(monkeypatch):
         rpc = RPC()
         burn.read(rpc, BLOCK, PIN, 82)
         assert downloads(rpc) == 1
+
+
+@pytest.mark.parametrize("setting", ["/tmp/untrusted", "../../untrusted", "0", "false"])
+def test_environment_value_never_selects_a_cache_path(monkeypatch, setting):
+    monkeypatch.setenv(metadata_cache.ENV, setting)
+    assert metadata_cache.directory() is None
+    rpc = RPC()
+    burn.read(rpc, BLOCK, PIN, 82)
+    assert downloads(rpc) == 1
+
+
+@pytest.mark.parametrize("setting", ["1", "true", "ON"])
+def test_explicit_toggle_uses_only_account_directory(monkeypatch, setting):
+    root = metadata_cache.directory()
+    monkeypatch.setenv(metadata_cache.ENV, setting)
+    monkeypatch.setenv("XDG_CACHE_HOME", "/untrusted")
+    monkeypatch.setenv("HOME", "/untrusted")
+    assert metadata_cache.directory() == root
+
+
+def test_registered_account_cache_ignores_home_and_xdg_environment(monkeypatch):
+    before = ACCOUNT_DIRECTORY()
+    monkeypatch.setenv("HOME", "/untrusted")
+    monkeypatch.setenv("XDG_CACHE_HOME", "/untrusted")
+    assert ACCOUNT_DIRECTORY() == before
 
 
 def test_saved_copy_is_only_used_for_its_own_genesis_and_code():
