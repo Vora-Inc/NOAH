@@ -46,7 +46,7 @@ def test_derived_target_and_reveal_bounds():
     assert value["reveal_open_block"] == value["target_block"]
     assert value["reveal_close_block"] == value["target_block"] + 7_200
     assert value["truth_version"] == "noah-emission-share-v1"
-    assert value["baseline_version"] == "spot-only-integer-v1"
+    assert value["baseline_version"] == "spot-only-no-burn-integer-v2"
     assert value["eligibility_policy_version"] == "noah-forecast-eligible-v1"
     validate_round(value)
 
@@ -97,3 +97,10 @@ def test_invalid_round_documents_fail_closed(overrides):
         validate_round(value)
     with pytest.raises(ValueError):
         round_id(value)
+
+
+def test_legacy_signed_round_identity_golden_is_unchanged():
+    from noah.reports.forecast_round import LEGACY_BASELINE_VERSION
+    value = document(baseline_version=LEGACY_BASELINE_VERSION)
+    validate_round(value)
+    assert round_id(value).hex() == "5074bb0c7f2d6fcd86b94c8db305252608aef496820656daefe86479d3b118a5"

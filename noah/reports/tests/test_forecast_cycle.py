@@ -572,3 +572,54 @@ def test_a_connection_dropped_on_every_read_stays_pending_until_the_grace_point(
     assert status["resolved"] == [] and status["pending"][0]["reason"] == "incomplete_read_will_retry"
     assert "ArchiveSessionLost" in status["pending"][0]["detail"]
     assert load_round(tmp_path, f.round_date(0)) is None and chain.reopened >= 1
+
+
+def test_open_legacy_round_resolves_with_current_no_burn_baseline(tmp_path):
+    from noah.reports.forecast_round import BASELINE_VERSION, LEGACY_BASELINE_VERSION, round_id
+    document = f.document(0)
+    document["baseline_version"] = LEGACY_BASELINE_VERSION
+    original_id = round_id(document)
+    deliver(tmp_path / "inbox", document)
+    chain = _BurnedBaselineChain(f.closed_head(0)).add(*f.pair(A, document, day=0))
+    status = run(tmp_path, chain)
+    assert len(status["resolved"]) == 1
+    record = load_round(tmp_path, f.round_date(0))
+    assert record["baseline_version"] == BASELINE_VERSION
+    assert record["round"]["baseline_version"] == LEGACY_BASELINE_VERSION
+    assert record["round_id"] == original_id.hex()
+    assert record["miners"][A]["status"] == "revealed"
+    vector = json.loads((Path(__file__).parent / "fixtures/synthetic/forecast-roll-no-burn-v2.json").read_text())["legacy_comparison"]
+    assert record["roll_ppm"] == vector["corrected_ppm"]
+
+
+def test_retained_legacy_roll_is_not_resolved_again_or_rewritten(tmp_path):
+    from pathlib import Path
+    from noah.reports.forecast_collector import _baselines, retain_round
+    from noah.reports.forecast_round import LEGACY_BASELINE_VERSION
+    vector = json.loads((Path(__file__).parent / "fixtures/synthetic/forecast-roll-no-burn-v2.json").read_text())["legacy_comparison"]
+    document = f.document(0)
+    document["baseline_version"] = LEGACY_BASELINE_VERSION
+    deliver(tmp_path / "inbox", document)
+    chain = _BurnedBaselineChain(f.closed_head(0)).add(*f.pair(A, document, day=0))
+    record = resolve_round(ArchiveReader(chain), document)
+    record.pop("baseline_version")
+    legacy_roll = {int(n): ppm for n, ppm in vector["legacy_ppm"].items()}
+    record["roll_ppm"] = {str(n): ppm for n, ppm in legacy_roll.items()}
+    record["baselines"] = _baselines({int(n): v for n, v in record["origin_ppm"].items()}, legacy_roll,
+                                    {int(n): v for n, v in record["truth_ppm"].items()})
+    path = retain_round(tmp_path, record)
+    before = path.read_bytes()
+    cycle.retain_publication(tmp_path, signed(document))
+    status = cycle.resolve_pending(tmp_path, lambda: pytest.fail("resolved round was read again"),
+                                   trusted_public_key=SIGNER)
+    assert status == {"resolved": [], "pending": [], "refused": []}
+    assert path.read_bytes() == before
+    assert load_round(tmp_path, f.round_date(0)) == record
+    assert vector["legacy_ppm"] != vector["corrected_ppm"]
+
+
+class _BurnedBaselineChain(f.MemoryChain):
+    def baseline_snapshot(self, number):
+        snapshot = super().baseline_snapshot(number)
+        snapshot["subnets"][1]["burn"] = 2**32
+        return snapshot

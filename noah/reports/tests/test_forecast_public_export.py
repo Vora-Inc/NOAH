@@ -67,7 +67,7 @@ def test_exported_feed_validates_against_the_schema(state):
     assert document["chain"] == {"network": "finney", "genesis_hash": "0x" + f.GENESIS, "spec_version": 497}
     assert document["mining_netuid"] == 82 and document["generated_at"] == WHEN
     assert document["protocol"]["reward_policy"] == "bonus-110-split-v1"
-    assert document["protocol"]["baseline_version"] == "spot-only-integer-v1"
+    assert document["protocol"]["baseline_version"] == "spot-only-no-burn-integer-v2"
 
 
 @pytest.mark.parametrize("change", [

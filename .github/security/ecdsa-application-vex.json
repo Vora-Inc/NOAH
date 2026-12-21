@@ -96,7 +96,7 @@
     },
     "docs/FORECAST_SCORING.md": {
       "mode": "100644",
-      "sha256": "1cfced18955db769ca3c98b57921eba7121be50b51cc3f33ccb7dd3ce4b64f62"
+      "sha256": "0d109d7a267cd781acafe4f1dbe5b5932bdddfd0e359fc71a48558fc192df6f3"
     },
     "docs/GLOSSARY.md": {
       "mode": "100644",
@@ -2204,15 +2204,15 @@
     },
     "noah/reports/forecast_baselines.py": {
       "mode": "100644",
-      "sha256": "18c15bd8535bf23e51269c5e5bb827da0b3bd6d2b6a761e83b331e75e275860c"
+      "sha256": "04818be598dce38edf4ded3877611f8e6b88dc31edbcb431a8c84481ea01fc4e"
     },
     "noah/reports/forecast_chain_reader.py": {
       "mode": "100644",
-      "sha256": "e4571c3e060d03f8d8b8b2799e65cc999aff7c59fbcc4ce2c158a3e2d5810022"
+      "sha256": "302311a89ae27057f41d1b537320dd2b9c1cfdd26dbf0d2a12eea61a41e51385"
     },
     "noah/reports/forecast_collector.py": {
       "mode": "100644",
-      "sha256": "0a4c498636945a97a980d5e8829aaaf3f5367de0d22c7359d89bf196d6cac3c2"
+      "sha256": "10a2b6c1a39b5c6d0b4d3cebbde7131e6f715432ae3f502ab57bc061ee8b70c4"
     },
     "noah/reports/forecast_cycle.py": {
       "mode": "100644",
@@ -2248,7 +2248,7 @@
     },
     "noah/reports/forecast_round.py": {
       "mode": "100644",
-      "sha256": "39914f7ea2a5087d9c06c6ec846e84e12de66f5ea602df1afb695b8376b23943"
+      "sha256": "05c5066e0c5a3d93d9513494e1cd90e74c18441656e4f860fc7e2df59fadc1a0"
     },
     "noah/reports/forecast_round_doc.py": {
       "mode": "100644",
@@ -2370,6 +2370,10 @@
       "mode": "100644",
       "sha256": "bf0eb54053fac406c6e6aca3c6e23a6e3d504477e3d679e98113066484135b43"
     },
+    "noah/reports/tests/fixtures/synthetic/forecast-roll-no-burn-v2.json": {
+      "mode": "100644",
+      "sha256": "fd0ab4c0ddf39511c78ccc5b73397530fd58c6861cc9d1a8443ca114dad542a9"
+    },
     "noah/reports/tests/fixtures/synthetic/partial-fill.json": {
       "mode": "100644",
       "sha256": "78b4158bc0abfe6eafb6212a2ec31af0d8c536ed5653583d861296b2fb63ab92"
@@ -2480,19 +2484,19 @@
     },
     "noah/reports/tests/test_forecast_baselines.py": {
       "mode": "100644",
-      "sha256": "95507d1feffd6bbc951345711085cc086649287db01f7519568e1be3fa56c595"
+      "sha256": "037dc1acfa2208b2e86cd334afa21456433377c4a0ab80b8ea21610ec2c61174"
     },
     "noah/reports/tests/test_forecast_chain_reader.py": {
       "mode": "100644",
-      "sha256": "6af157f0d6d271d6960ac1bcea2e4c90b2fa0c295e378a11b58314f0a5f28d73"
+      "sha256": "7105eaba5e103a168b8c50c773ca699b07f731f9d84dd71e7db3dcbf348449ee"
     },
     "noah/reports/tests/test_forecast_collection.py": {
       "mode": "100644",
-      "sha256": "52892515381b1f8c19859a2f24495f2cd5223dce59fa5d1b9411fedab7185553"
+      "sha256": "60b1ce330e3d21f19f7dc87a310b246819e30c63ccb54143e76f97fb390a3a37"
     },
     "noah/reports/tests/test_forecast_cycle.py": {
       "mode": "100644",
-      "sha256": "8868cec64df7b81646a912a25e097136e764e3897e611c47a1bb753634c2ff8e"
+      "sha256": "88cdd44fc6e7e0faf9dd6ee34f5d5d5ea01d69bd07011ded4310feb8d16028dd"
     },
     "noah/reports/tests/test_forecast_daily.py": {
       "mode": "100644",
@@ -2512,7 +2516,7 @@
     },
     "noah/reports/tests/test_forecast_public_export.py": {
       "mode": "100644",
-      "sha256": "27caf75d085c5a13b1ff082f6b88798e4a0f40a37d7277ec9b639a2b6a96fbee"
+      "sha256": "ad35e62350cdb7c16dfbee63acff6c718b3629c43cf333ab1f5eaadc41052b54"
     },
     "noah/reports/tests/test_forecast_quota.py": {
       "mode": "100644",
@@ -2520,11 +2524,11 @@
     },
     "noah/reports/tests/test_forecast_round.py": {
       "mode": "100644",
-      "sha256": "68503939a15c6720e8548e949e5c840d2080870b60f5208e20b89ca39cee604b"
+      "sha256": "2279096033209972c5a9288b45cd811af5d9868d4987ce8d07d321fe8d3849f7"
     },
     "noah/reports/tests/test_forecast_round_doc.py": {
       "mode": "100644",
-      "sha256": "28e72806eef370ec6bc3714c33c1286586acdfffb3fa514a23b91c3e96d9e7b9"
+      "sha256": "80524f6400632c410645e95465de7f3698f1cb03abb26324333c7f6322a81295"
     },
     "noah/reports/tests/test_forecast_round_worker.py": {
       "mode": "100644",
@@ -3437,7 +3441,7 @@
   },
   "review": {
     "date": "2026-12-21",
-    "evidence_sha256": "65ef7611961dc28d79ec5b768482e9adefeff60253875e3b5c16ffb8fe56d090",
+    "evidence_sha256": "709b2356b4c2c294776e3b75ef51e607becb7b25b60526bf559519f33afabd24",
     "owner": "NOAH public release delta review",
     "status": "reviewed"
   },

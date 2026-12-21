@@ -1,7 +1,8 @@
 """Read-only decoding of the roll-baseline inputs at one block (S0 B4).
 
-The spot-only roll-forward baseline (``forecast_baselines.roll_forward``) needs,
-at the snapshot block:
+The baseline snapshot retains these inputs at the snapshot block.
+The corrected roll uses spot, enabled, rank and exponent; burn is retained
+for snapshot compatibility and is ignored by ``forecast_baselines.roll_forward``:
 
 ``spot``
     Each subnet's spot price in rao per alpha (1.0 = 1,000,000,000). Read with

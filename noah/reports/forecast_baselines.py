@@ -1,8 +1,9 @@
 """Carry and spot-only roll-forward baselines, in integer ppm.
 
 Carry repeats the origin-block truth. Roll-forward holds each eligible
-subnet's spot price, clamped to 1.0, and applies the chain's burn, hill
-gate, and enabled-subnet steps with exact fractions. One floor at the end
+subnet's spot price, clamped to 1.0, and applies the hill gate and
+enabled-subnet steps with exact fractions. Miner burn never cuts the share.
+One floor at the end
 converts the share to ppm. The moving-price residual is not included.
 
 ``rank`` and ``exponent`` must be integers greater than or equal to 1.
@@ -90,14 +91,7 @@ def roll_forward(subnets, rank, exponent) -> RollBaseline:
     if total == 0:
         return RollBaseline(True, {netuid: 0 for netuid in nets}, None)
     share = {netuid: Fraction(price[netuid], total) for netuid in nets}
-    weighted = {
-        netuid: share[netuid] * Fraction(BURN_SCALE - min(rows[netuid]["burn"], BURN_SCALE), BURN_SCALE)
-        for netuid in nets
-    }
-    weight_total = sum(weighted.values())
-    weighted = (
-        {netuid: value / weight_total for netuid, value in weighted.items()} if weight_total > 0 else share
-    )
+    weighted = share
     positive = sorted((value for value in weighted.values() if value > 0), reverse=True)
     if not positive:
         theta = Fraction(0)

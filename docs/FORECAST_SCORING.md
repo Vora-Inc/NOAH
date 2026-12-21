@@ -156,7 +156,11 @@ A group's score is the mean error of its subnets. A day's error is the equal ave
 Two simple forecasts set the bar a miner must beat.
 
 - **Carry baseline.** It forecasts that every subnet keeps its origin share.
-- **Roll-forward baseline.** It uses spot prices at block B and the chain's own rules. Each eligible subnet's spot alpha price is capped at 1.0. Prices become shares. Each share is cut by the subnet's miner burn. The chain's hill gate is applied with its integer rank and exponent. Subnets with emission turned off get 0. The result is floored to ppm. It does not model price moves after B.
+- **Roll-forward baseline.** Each eligible subnet's spot alpha price at block B is capped at 1.0. Prices become shares. The hill gate is applied with its integer rank and exponent. Subnets with emission turned off get 0, and the remaining shares are renormalized. The result is floored to ppm. Miner burn does not cut the share. The roll does not model price moves after B.
+
+The corrected roll is `spot-only-no-burn-integer-v2`. Every round first resolved after this update activates uses it, including already open rounds dated December 14–21, 2026. There is no runtime-date cutoff in the formula. Already resolved rounds dated December 5–13 keep their saved roll, hurdle and scores and are not rescored. Carry, the `min(carry, roll)` hurdle and the scoring formula are unchanged.
+
+An open round's signed document and committed round ID remain unchanged. A newly resolved record has its own `baseline_version` identifying the roll actually used, even when its signed document names `spot-only-integer-v1`. Legacy resolved records without this marker retain their original results. The public feed's protocol version identifies the current roll; its historical rows preserve their saved numbers.
 
 The roll-forward baseline can be unavailable. That happens if the gate rank or exponent is not a whole number of 1 or more, if an eligible subnet is missing from the snapshot data, or if the roll-forward cannot be computed. Then the carry error alone is the hurdle. A chain read that does not complete is different: it makes the round void (see [void rounds](#void-rounds)).
 

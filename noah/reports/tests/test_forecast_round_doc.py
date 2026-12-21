@@ -18,7 +18,7 @@ def test_builder_orders_the_eligible_list_and_fills_versions_and_bounds():
     assert built["reveal_open_block"] == built["target_block"]
     assert built["reveal_close_block"] == built["target_block"] + REVEAL_WINDOW_BLOCKS
     assert (built["truth_version"], built["baseline_version"], built["eligibility_policy_version"]) == (
-        "noah-emission-share-v1", "spot-only-integer-v1", "noah-forecast-eligible-v1")
+        "noah-emission-share-v1", "spot-only-no-burn-integer-v2", "noah-forecast-eligible-v1")
     assert doc.eligible_subnets([5, 9, 82], mining_netuid=9) == [5]
 
 
