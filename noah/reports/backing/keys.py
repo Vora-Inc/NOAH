@@ -213,6 +213,23 @@ def decaying_lock_key(netuid: int, coldkey: bytes) -> bytes:
     return storage_prefix(PALLET_SUBTENSOR, "DecayingLock") + blake2_128_concat(coldkey) + netuid_le(netuid)
 
 
+def unlock_rate_key() -> bytes:
+    return storage_prefix(PALLET_SUBTENSOR, "UnlockRate")
+
+
+def maturity_rate_key() -> bytes:
+    return storage_prefix(PALLET_SUBTENSOR, "MaturityRate")
+
+
+def subnet_owner_hotkey_key(netuid: int) -> bytes:
+    return map_identity(PALLET_SUBTENSOR, "SubnetOwnerHotkey", netuid)
+
+
+def last_owner_hotkey_lost_block_key(netuid: int, hotkey: bytes) -> bytes:
+    # Identity netuid, then Blake2_128Concat hotkey.
+    return map_identity(PALLET_SUBTENSOR, "LastOwnerHotkeyLostBlock", netuid) + blake2_128_concat(hotkey)
+
+
 def parse_alpha_v2_key(key: bytes) -> tuple[bytes, bytes, int] | None:
     """Return (hotkey, coldkey, netuid) or None if the key is not AlphaV2-shaped."""
     prefix = alpha_v2_prefix()

@@ -424,10 +424,35 @@ def execute(args):
     return 1 if result.get("status") == "UNVERIFIABLE" else 0
 
 
+def _reader_unavailable(args, exc):
+    """Exit code for a reader outage in a read-only validator worker, else None.
+
+    Only the fixed reason code is printed. The validator may retry the same
+    frozen input on other readers; every other failure keeps exit 2.
+    """
+    if getattr(args, "role", None) != "validator":
+        return None
+    from .availability import ACTIONS, EXIT_CODE, availability_reason, unavailable_document
+    if getattr(args, "action", None) not in ACTIONS:
+        return None
+    reason = availability_reason(exc)
+    if reason is None:
+        return None
+    emit(unavailable_document(reason))
+    print(f"Report reader unavailable ({reason}); nothing was sent.", file=sys.stderr)
+    return EXIT_CODE
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
-        return execute(args)
+        try:
+            return execute(args)
+        except (Exception, Refusal) as exc:
+            code = _reader_unavailable(args, exc)
+            if code is None:
+                raise
+            return code
     except (ReportError, PrepareError, SubmitError) as exc:
         print(f"Stopped: {exc}", file=sys.stderr)
         return 2

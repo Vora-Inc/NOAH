@@ -1,17 +1,27 @@
-# Runtime601 non-decaying buy-long lock hotfix
+# Runtime601 buy-long lock hotfix
 
-This targeted reader correction addresses `lock_cross_check_failed` for the
-non-decaying buy-long collateral seen on SN56 and SN44 at finalized block
-9774479. The official601 runtime's coldkey lock includes off-stake buy-long
-collateral; its stake-availability lock excludes that collateral.
+This targeted reader correction addresses `lock_cross_check_failed` for buy-long
+collateral: the non-decaying locks seen on SN56 and SN44 at finalized block
+9774479, and decaying locks such as the one on SN1 at block 9779476. The
+official601 runtime's coldkey lock includes off-stake buy-long collateral; its
+stake-availability lock excludes that collateral.
 
 On a mismatch only, the reader checks the pinned `Lending.BuyLongLockedCollateral`
-record and `SubtensorModule.DecayingLock`. An explicitly non-decaying lock with
-mass at least100rao can be subtracted exactly: its mass does not decay and cannot
-be removed by conviction dust cleanup. The normalized mass must equal the runtime
+record and `SubtensorModule.DecayingLock`, then subtracts the side lock's exact
+mass at the report block:
+
+- Non-decaying (`DecayingLock` = false), at least100rao: the stored mass. It does
+  not decay and cannot be removed by dust cleanup, so nothing more is read.
+- Decaying (`DecayingLock` = true or absent), or any lock stored below100rao: the
+  mass rolled forward to the report block as runtime601 does it. This also reads
+  the pinned `UnlockRate`, `MaturityRate`, `SubnetOwnerHotkey` and
+  `LastOwnerHotkeyLostBlock`. A lock is removed as dust only when both its rolled
+  mass and its rolled conviction are below100.
+
+The rolling reproduces the runtime601 fixed-point arithmetic (substrate-fixed0.6.0)
+bit for bit, with no tolerance. The normalized mass must equal the runtime
 availability row exactly. The separate collateral/available check is retained.
-Malformed evidence, unexplained differences, decaying mode, unspecified mode and
-small locks needing rolled-conviction handling continue to fail closed. Earlier
+Malformed evidence and unexplained differences continue to fail closed. Earlier
 runtimes and already matching approved rows keep the original reads and results.
 The same lock model is supported for601 and later runtimes only after the existing
 report-runtime qualification succeeds. Future602+ code must have its own reviewed

@@ -9,11 +9,30 @@ import tempfile
 from ..chain.ss58 import public_key_of
 from .calculation_record import artifact, durable_write, encoded, verify
 from .report_publication import (
-    FORECAST_REWARD, ReportPublicationRefused, allocation_inputs, replay_package, require,
-    retain_report, run_worker, semantic_digest, validate_result, verify_report,
+    FORECAST_REWARD, ReportPublicationRefused, ReportReaderUnavailable, allocation_inputs,
+    replay_package, require, retain_report, run_worker, semantic_digest, validate_result,
+    verify_report,
 )
 
 ELIGIBILITY = "registered-at-b-accurate-report-v1"
+# No new reader pair starts after this much collection time (one full shared attempt).
+SWITCH_TIME_LIMIT_SECONDS = 3900
+
+
+def with_reader_fallback(endpoints, read, label):
+    """Read with the first configured reader; only an availability failure
+    (timeout, connection, rate limit) tries the second. The caller applies the
+    same validation to either answer."""
+    readers = list(endpoints)[:2]
+    for index, endpoint in enumerate(readers):
+        try:
+            return read(endpoint)
+        except ReportReaderUnavailable as error:
+            if index + 1 >= len(readers):
+                raise
+            from ..diagnostics import write as diagnostic
+            diagnostic(f"[weekly] {label}: reader 1 unavailable ({error.reason}); trying reader 2",
+                       severity="warning")
 
 
 def enabled(adapter):
@@ -200,13 +219,15 @@ def publish_weekly(adapter):
         bind_template(adapter._submitted_record_dir, configuration, persist=True)
         endpoints = list(adapter.runner_chain.endpoints.values())
         require(endpoints, "weekly publication needs a chain endpoint")
-        invocation = {"schema": "noah.weekly-assignment-build/1", "template": configuration,
-                      "endpoint": endpoints[0]}
-        with tempfile.TemporaryDirectory(prefix="noah-weekly-build-") as directory:
-            path = Path(directory) / "invocation.json"
-            path.write_bytes(encoded(invocation))
-            path.chmod(0o600)
-            result = run_worker("assignment-week", "--invocation", path)
+        def build(endpoint):
+            invocation = {"schema": "noah.weekly-assignment-build/1", "template": configuration,
+                          "endpoint": endpoint}
+            with tempfile.TemporaryDirectory(prefix="noah-weekly-build-") as directory:
+                path = Path(directory) / "invocation.json"
+                path.write_bytes(encoded(invocation))
+                path.chmod(0o600)
+                return run_worker("assignment-week", "--invocation", path)
+        result = with_reader_fallback(endpoints, build, "weekly assignment file")
         require(type(result) is dict and set(result) == {"schema", "week", "finalized"}
                 and result["schema"] == "noah.weekly-assignment-build-result/1", "invalid weekly builder result")
         body, finalized = result["week"], result["finalized"]
@@ -247,20 +268,29 @@ def _read_daily_assignment(invocation):
         return run_worker("assignment-day", "--invocation", path)
 
 
-def _poll_daily_assignment(adapter, configuration, day, endpoint):
+def _read_daily_assignment_from(configuration, day, endpoints):
+    return with_reader_fallback(
+        endpoints,
+        lambda endpoint: _read_daily_assignment({"schema": "noah.daily-assignment-build/1",
+                                                 "template": configuration,
+                                                 "endpoint": endpoint, "day": day}),
+        "daily late-joiner file")
+
+
+def _poll_daily_assignment(adapter, configuration, day, endpoints):
     """Only the isolated roster read runs in the background. Signing stays on the loop."""
     from concurrent.futures import ThreadPoolExecutor
     from ..reports.assignments import snapshot_target_ms
 
     pending = getattr(adapter, "_daily_roster_pending", None)
-    identity = (semantic_digest(configuration), day, endpoint)
+    endpoints = tuple(endpoints)[:2]
+    identity = (semantic_digest(configuration), day, endpoints)
     if pending is None:
         executor = getattr(adapter, "_daily_roster_executor", None)
         if executor is None:
             executor = adapter._daily_roster_executor = ThreadPoolExecutor(max_workers=1)
-        invocation = {"schema": "noah.daily-assignment-build/1", "template": configuration,
-                      "endpoint": endpoint, "day": day}
-        adapter._daily_roster_pending = (identity, executor.submit(_read_daily_assignment, invocation))
+        adapter._daily_roster_pending = (identity, executor.submit(
+            _read_daily_assignment_from, configuration, day, endpoints))
         return None
     original, future = pending
     if not future.done():
@@ -334,7 +364,7 @@ def publish_daily_supplements(adapter, *, now_ms=None, build_fn=None, post_fn=No
             day = dates[len(loaded)]
             endpoints = list(adapter.runner_chain.endpoints.values())
             require(endpoints, "daily supplement requires a chain endpoint")
-            roster = _poll_daily_assignment(adapter, configuration, day, endpoints[0])
+            roster = _poll_daily_assignment(adapter, configuration, day, endpoints)
             if roster is None:
                 return None
             build_fn = lambda _: roster
@@ -841,8 +871,59 @@ def prepare_daily(adapter, vector):
     else:
         request = request_for(adapter, source, policy, assignments)
         durable_write(path, encoded(request))
-    from ..reports.adjudication_contract import validate_invocation
     require(len(endpoints) == 2, "report collection requires two independent readers")
+    sha, result = collect_frozen_request(adapter, root, request, path, endpoints)
+    package = {"path": f"reports/{sha}/manifest.json", "sha256": sha}
+    ref, gated = retain_report(root, source, request, package,
+                               allocation_inputs(adapter, attempt_height), selection=selection,
+                               reward=selected_reward(adapter, manifest["day"]),
+                               reward_transition=transition_reference(adapter, manifest["day"]),
+                               source_handoff=adapter._report_source_handoff_reference,
+                               forecast_points_milli=forecast_points_for(adapter, manifest["day"]))
+    adapter._calculation_reference = ref
+    return gated
+
+
+def collect_frozen_request(adapter, root, request, path, endpoints):
+    """Collect the frozen request; on a reader outage retry it on standby pairs.
+
+    The request, its file, scores and evaluation block never change: only the
+    reader pair in the worker invocation does. A switch happens only for a
+    ReportReaderUnavailable (timeout, connection, rate limit) and only while
+    no publication intent exists, so never after a send whose result is
+    unknown. Evidence, policy and identity refusals are never retried here.
+    """
+    import time
+    frozen = path.read_bytes()
+    started = time.monotonic()
+    pairs = None
+    pair, number = list(endpoints), 1
+    while True:
+        try:
+            return _collect_package(root, request, path, pair)
+        except ReportReaderUnavailable as error:
+            if pairs is None:
+                from .report_readers import standby_pairs
+                pairs = standby_pairs(adapter, endpoints)
+            if number > len(pairs):
+                raise
+            # Fast outages may try every pair; slow timeouts get at most one more
+            # full attempt, so a switch can never stall the close for hours.
+            if time.monotonic() - started > SWITCH_TIME_LIMIT_SECONDS:
+                raise
+            intent = getattr(adapter, "_publish_intent", None)
+            require(intent is None or intent.load() is None,
+                    "report reader switch refused: a publication intent exists")
+            require(path.read_bytes() == frozen, "report reader switch refused: frozen request changed")
+            from ..diagnostics import write as diagnostic
+            diagnostic(f"[report] day {request['eval_day']}: reader pair {number} unavailable "
+                       f"({error.reason}); retrying the same frozen request on reader pair {number + 1}",
+                       severity="warning")
+            pair, number = pairs[number - 1], number + 1
+
+
+def _collect_package(root, request, path, endpoints):
+    from ..reports.adjudication_contract import validate_invocation
     invocation = {"schema": "noah.report-adjudication-invocation/1", "request": request,
                   "sources": [{"id": name, "endpoint": endpoint, "history": None}
                               for name, endpoint in zip(("reader_a", "reader_b"), endpoints)]}
@@ -876,15 +957,8 @@ def prepare_daily(adapter, vector):
                 os.fsync(fd)
             finally:
                 os.close(fd)
-    package = {"path": f"reports/{sha}/manifest.json", "sha256": sha}
-    ref, gated = retain_report(root, source, request, package,
-                               allocation_inputs(adapter, attempt_height), selection=selection,
-                               reward=selected_reward(adapter, manifest["day"]),
-                               reward_transition=transition_reference(adapter, manifest["day"]),
-                               source_handoff=adapter._report_source_handoff_reference,
-                               forecast_points_milli=forecast_points_for(adapter, manifest["day"]))
-    adapter._calculation_reference = ref
-    return gated
+    return sha, result
+
 
 
 def sync_package(directory):

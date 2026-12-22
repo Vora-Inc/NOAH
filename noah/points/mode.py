@@ -253,6 +253,7 @@ def _check_calculation_mode(adapter, reference, *, refresh=None, accounting=Fals
             )
         if hasattr(policy, "fixture_migration"):
             from ..core.calculation_record import artifact
+            from .any_deposit import FIELD as ANY_DEPOSIT_FIELD
 
             fixture = artifact(adapter._submitted_record_dir, manifest, "fixture")
             from ..chain.sources import Refusal
@@ -272,6 +273,7 @@ def _check_calculation_mode(adapter, reference, *, refresh=None, accounting=Fals
                         "pointsPricingBoundary",
                         "pointsRules",
                         "pointsExcludedUids",
+                        ANY_DEPOSIT_FIELD,
                         onboarding.SWITCH_FIELD,
                         onboarding.OBLIGATION_FIELD,
                         onboarding.PREDECESSOR_FIELD,

@@ -15,8 +15,18 @@ SCHEMA_VERSION = 1
 REASON_PREFIX = "PUBLICATION ON HOLD"
 
 
+MAX_LOGGED_REASON = 500
+
+
 class PublicationOnHold(PublicationStatusUnknown):
-    """A person has put publication on hold; nothing is decided or sent until released."""
+    """A person has put publication on hold; nothing is decided or sent until released.
+
+    ``hold_reason`` is the reason recorded in the hold file, for logging only."""
+
+    def __init__(self, message, hold_reason=None):
+        super().__init__(message)
+        reason = "" if hold_reason is None else " ".join(str(hold_reason).split())
+        self.hold_reason = reason[:MAX_LOGGED_REASON] or "no reason recorded"
 
 
 def _utc_now():
@@ -51,7 +61,8 @@ class PublishHold:
                 f"{REASON_PREFIX}: publication is held ({plain_path_text(self.path)}), set "
                 f"{doc.get('set_at', 'at an unknown time')}. Nothing is sent. Reconcile against "
                 f"the chain and release it with scripts/publication_hold.py "
-                f"after confirming its status."
+                f"after confirming its status.",
+                hold_reason=doc.get("reason"),
             )
 
     def set(self, reason):

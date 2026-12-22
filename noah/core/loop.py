@@ -41,6 +41,7 @@ from .period import (
     run_period,
 )
 from .pinning import NoSettledPeriod, period_of, pin_height
+from .publish_hold import PublicationOnHold
 from .publish_intent import PublicationStatusUnknown
 from .reader import ChainUnreadable
 from .settings import SettingsError
@@ -749,6 +750,21 @@ def _runtime_approval_cause(error):
     return None
 
 
+HOLD_PHASES = {"read_failed": "publication_on_hold",
+               "day_catchup_read_failed": "day_catchup_publication_on_hold"}
+
+
+def _hold_phase(error, phase):
+    """The read-failure phase, or its hold name when an operator hold caused it."""
+    return HOLD_PHASES[phase] if isinstance(error, PublicationOnHold) else phase
+
+
+def _hold_fields(error):
+    if not isinstance(error, PublicationOnHold):
+        return {}
+    return {"hold_reason": getattr(error, "hold_reason", "no reason recorded")}
+
+
 def _write_state(
     path, payload, *, identity=None, refused_heights=None, day_catchup_pending=None,
     points_accounting=None, read_retry=None
@@ -1062,16 +1078,19 @@ def _attempt_day_catchup(
         # the identical "waiting" treatment `tick`'s own ordinary flow
         # already gives this pair. Pending is left exactly as it was.
         detail = f"day {day}'s own catch-up at height {height}: {type(error).__name__}: {error}"
+        # A publication hold is logged as a hold, not a read failure. Only the
+        # phase name and the recorded hold reason differ; handling is unchanged.
         _write_state(
             state_path,
             {
-                "phase": "day_catchup_read_failed",
+                "phase": _hold_phase(error, "day_catchup_read_failed"),
                 "period": period,
                 "height": height,
                 "day": day,
                 "last_terminal_height": last_attempted_height,
                 "last_attempted_tempo": last_attempted_tempo,
                 "reason": detail,
+                **_hold_fields(error),
                 "at": _now(),
             },
             identity=identity,
@@ -1912,12 +1931,13 @@ def tick(
         _write_state(
             state_path,
             {
-                "phase": "read_failed",
+                "phase": _hold_phase(error, "read_failed"),
                 "period": period,
                 "height": pinned,
                 "last_terminal_height": before_attempt_height,
                 "last_attempted_tempo": last_attempted_tempo,
                 "reason": detail,
+                **_hold_fields(error),
                 "at": _now(),
             },
             identity=identity,
