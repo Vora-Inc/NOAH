@@ -10,7 +10,9 @@ from ...chain.runtime_compatibility import configured, lookup
 from .constants import AVAILABILITY_BATCH, KEY_PAGE_SIZE
 from .keys import (
     alpha_v2_prefix,
+    buy_long_locked_collateral_key,
     coldkey_miner_collateral_key,
+    decaying_lock_key,
     fee_rate_key,
     hex_decode,
     hex_encode,
@@ -250,6 +252,32 @@ class Reader:
 
     def collateral(self, netuid: int, coldkey: bytes) -> int:
         return self._u64(coldkey_miner_collateral_key(netuid, coldkey), default=0)
+
+    def on_stake_lock_mass(self, coldkey: bytes, netuid: int, reported: int) -> int:
+        """Normalize the v601 aggregate only with exact non-decaying side evidence.
+
+        get_coldkey_lock includes the buy-long contribution kept off-stake;
+        stake_availability subtracts it. In perpetual mode its mass never
+        decays. A mass >=100 cannot be removed by conviction dust cleanup.
+        Other modes keep the original mismatch refusal until their rolled
+        side-lock semantics are independently supported. All reads stay at B.
+        """
+        if self.runtime_spec != 601:
+            return reported
+        raw = self._raw(buy_long_locked_collateral_key(netuid, coldkey))
+        if raw is None:
+            return reported
+        if len(raw) != 64:  # AccountId32 plus fixed-width LockState(u64,u128,u64).
+            raise RunFailure("decode_error")
+        mode = self._raw(decaying_lock_key(netuid, coldkey))
+        if mode not in (None, b"\x00", b"\x01"):
+            raise RunFailure("decode_error")
+        side_mass = int.from_bytes(raw[32:40], "little")
+        if mode != b"\x00" or side_mass < 100:
+            return reported
+        if side_mass > reported:
+            raise RunFailure("lock_cross_check_failed")
+        return reported - side_mass
 
     def sim(self, netuid: int, amount: int) -> SimSwap:
         raw = self._call("SwapRuntimeApi_sim_swap_alpha_for_tao", encode_sim_args(netuid, amount))

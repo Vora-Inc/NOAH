@@ -205,6 +205,14 @@ def coldkey_miner_collateral_key(netuid: int, coldkey: bytes) -> bytes:
     )
 
 
+def buy_long_locked_collateral_key(netuid: int, coldkey: bytes) -> bytes:
+    return storage_prefix("Lending", "BuyLongLockedCollateral") + netuid_le(netuid) + blake2_128_concat(coldkey)
+
+
+def decaying_lock_key(netuid: int, coldkey: bytes) -> bytes:
+    return storage_prefix(PALLET_SUBTENSOR, "DecayingLock") + blake2_128_concat(coldkey) + netuid_le(netuid)
+
+
 def parse_alpha_v2_key(key: bytes) -> tuple[bytes, bytes, int] | None:
     """Return (hotkey, coldkey, netuid) or None if the key is not AlphaV2-shaped."""
     prefix = alpha_v2_prefix()

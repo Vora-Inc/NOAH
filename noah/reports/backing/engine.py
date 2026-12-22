@@ -182,6 +182,8 @@ def _cross_check(reader: Reader, netuid: int, rows: dict) -> None:
         locked = reader.lock_mass(coldkey, netuid)
         locked_mass = 0 if locked is None else locked
         collateral = reader.collateral(netuid, coldkey)
+        if locked_mass != row.locked and getattr(reader, "runtime_spec", None) == 601:
+            locked_mass = reader.on_stake_lock_mass(coldkey, netuid, locked_mass)
         if locked_mass != row.locked:
             raise RunFailure("lock_cross_check_failed")
         remainder = row.total - row.locked
