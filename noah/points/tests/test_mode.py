@@ -183,3 +183,53 @@ def test_cutover_waits_for_fresh_points_day_without_reusing_legacy(tmp_path):
     count = len(chain.calls)
     assert republish(adapter, 200, 201) == "awaiting_points_first_day"
     assert len(chain.calls) == count
+
+
+def test_legacy_migration_prefix_ignores_later_deposit_rule_without_mutating_input(tmp_path):
+    from copy import deepcopy
+    from noah.points.any_deposit import FIELD
+    from noah.points.tests.test_integration import next_day
+
+    adapter, document = captured(tmp_path)
+    policy = RuntimePolicy(document, adapter)
+    raw = next_day(document["fixture"])
+    raw[FIELD] = int(raw["evalDay"])
+    hotkeys = {row["uid"]: row["hotkey"] for row in document["migration"]["miners"]}
+    original = deepcopy(raw)
+    assert policy.check_snapshot(adapter, raw, hotkeys)
+    assert raw == original
+    # The correction does not permit changes to frozen monetary history.
+    from noah.chain.sources import Refusal
+    past = raw["miners"][0]["days"][str(document["migration"]["cutoff_day"])]
+    past["paidRao"] = str(int(past["paidRao"]) + 1)
+    with pytest.raises(Refusal, match="pre-migration"):
+        policy.check_snapshot(adapter, raw, hotkeys)
+
+
+@pytest.mark.parametrize("accounting", [False, True])
+def test_publication_checks_legacy_view_and_preserves_current_deposit_rule(tmp_path, monkeypatch, accounting):
+    from copy import deepcopy
+    from noah.points import mode
+    from noah.points.any_deposit import FIELD
+    from noah.points.tests.test_integration import next_day
+
+    adapter, document = captured(tmp_path)
+    policy = RuntimePolicy(document, adapter)
+    raw = next_day(document["fixture"])
+    raw[FIELD] = int(raw["evalDay"])
+    hotkeys = {row["uid"]: row["hotkey"] for row in document["migration"]["miners"]}
+    raw["pointsMigration"] = policy.fixture_migration(raw, hotkeys)
+    context = {"points_policy": policy.manifest, "scored_hotkeys": {str(k): v for k, v in hotkeys.items()}}
+    manifest = {"day": int(raw["evalDay"])}
+    adapter.points_policy, adapter.scoring_mode = policy, MODE
+    monkeypatch.setattr(mode, "source_mode", lambda *_: (MODE, context, manifest))
+    monkeypatch.setattr("noah.core.calculation_record.artifact", lambda *_: raw)
+    check = policy.check_snapshot
+    def verify_historical(a, historical, keys):
+        assert FIELD not in historical
+        return check(a, historical, keys)
+    monkeypatch.setattr(policy, "check_snapshot", verify_historical)
+    original = deepcopy(raw)
+    wrapper = mode.check_accounting_mode if accounting else mode.check_publication_mode
+    assert wrapper(adapter, {}) == MODE
+    assert raw == original

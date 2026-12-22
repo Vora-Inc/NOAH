@@ -57,10 +57,20 @@ def _collect(operation, source, budget, channel):
         status = {'ok': True}
     except BaseException as error:
         # Never serialize endpoint URLs, RPC replies, tracebacks or SDK objects.
+        try:
+            from .availability import availability_reason
+            available = availability_reason(error) if isinstance(error, Exception) else None
+        except Exception:
+            available = None
         if isinstance(error, TimeoutError):
             status['reason'] = 'timeout'
+        elif isinstance(error, ReportError) and str(error) in FAILURES:
+            status['reason'] = FAILURES[str(error)]
+        elif available is not None:
+            # Closed codes only: a reader outage stays distinguishable from evidence.
+            status['reason'] = available
         elif isinstance(error, ReportError):
-            status['reason'] = FAILURES.get(str(error), 'collection')
+            status['reason'] = 'collection'
     try:
         channel.send_bytes(json.dumps(status).encode('ascii'))
     finally:
@@ -95,7 +105,7 @@ def collect_parallel(sources, operation, budget):
                 except (EOFError, OSError) as error:
                     raise ReportError('parallel report worker status unavailable') from error
                 if raw != b'{"ok": true}':
-                    reason = next((name for name in {*FAILURES.values(), 'timeout', 'collection'}
+                    reason = next((name for name in {*FAILURES.values(), 'timeout', 'connection', 'rate_limit', 'collection'}
                         if raw == json.dumps({'ok': False, 'reason': name}).encode('ascii')), 'invalid_status')
                     raise ReportError(f'parallel report reader failed: {reason}')
                 pending.remove(channel)

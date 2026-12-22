@@ -17,6 +17,19 @@ SCHEMA = 'noah.weekly-assignment-build/1'
 RESULT = 'noah.weekly-assignment-build-result/1'
 
 
+def _rpc_result(result):
+    """The RPC result; a JSON-RPC rate-limit reply is reported as availability."""
+    if type(result) is dict and 'error' in result:
+        error = result['error']
+        code = error.get('code') if type(error) is dict else None
+        text = str(error.get('message', '')).lower() if type(error) is dict else ''
+        if code == -32004 or 'rate limit' in text or 'too many requests' in text:
+            from .common import ReportError
+            raise ReportError('assignment RPC rate limited')
+    _require(type(result) is dict and 'result' in result and 'error' not in result, 'assignment RPC failed')
+    return result['result']
+
+
 def _hash(value):
     _require(type(value) is str and value.startswith('0x'), 'block hash')
     _hex32(value[2:], 'block hash')
@@ -122,8 +135,7 @@ def build(invocation):
         def call(self, method, params):
             self.counter += 1
             result = budget.transport(endpoint, dict(jsonrpc='2.0', id=self.counter, method=method, params=params), 30)
-            _require(type(result) is dict and 'result' in result and 'error' not in result, 'assignment RPC failed')
-            return result['result']
+            return _rpc_result(result)
     try:
         return _build(invocation['template'], Source(), invocation.get('week_start'))
     finally:
@@ -194,8 +206,7 @@ def build_supplement_invocation(invocation):
         def call(self, method, params):
             self.counter += 1
             result = budget.transport(endpoint, dict(jsonrpc='2.0', id=self.counter, method=method, params=params), 30)
-            _require(type(result) is dict and 'result' in result and 'error' not in result, 'assignment RPC failed')
-            return result['result']
+            return _rpc_result(result)
     try:
         return _build_supplement(invocation['template'], Source(), invocation['day'])
     finally:

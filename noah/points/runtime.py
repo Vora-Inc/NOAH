@@ -668,6 +668,11 @@ class RuntimePolicy:
             prefix.pop(swap_lineage.FIELD, None)
             prefix.pop(onboarding.SWITCH_FIELD, None)
             prefix.pop(onboarding.MAINTENANCE_FIELD, None)
+            # This view replays the immutable legacy cutoff, before the
+            # positive-deposit rule. Keep that rule on the current fixture.
+            from .any_deposit import FIELD as ANY_DEPOSIT_FIELD
+
+            prefix.pop(ANY_DEPOSIT_FIELD, None)
             prefix.pop(onboarding.REGISTRATION_FIELD, None)
             prefix.pop(onboarding.FORECAST_FIELD, None)
             state = evaluate(prefix)["miners"][0]["state"]

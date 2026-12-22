@@ -33,6 +33,15 @@ class ReportPublicationRefused(PublicationStatusUnknown):
     """Missing or invalid report proof cannot authorize a new publication."""
 
 
+class ReportReaderUnavailable(ReportPublicationRefused):
+    """A read-only report worker could not reach a reader (timeout, connection,
+    rate limit). Nothing was sent. Still a refusal for every existing caller."""
+
+    def __init__(self, message, reason):
+        super().__init__(message)
+        self.reason = reason
+
+
 def require(value, reason):
     if not value:
         raise ReportPublicationRefused(reason)
@@ -151,23 +160,44 @@ def run_worker(action, *arguments):
     # Retain output on temporary private files so capture_output cannot consume
     # unbounded memory. Provider collection itself enforces its package budgets.
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as errors:
+        from ..reports.availability import ACTIONS, EXIT_CODE
         try:
             result = subprocess.run(
                 [worker_python(), "-I", "-B", "-m", "noah.reports.cli", "validator", action,
                  *map(str, arguments)], env=env, stdout=out, stderr=errors,
                 timeout=timeout, check=False,
             )
+        except subprocess.TimeoutExpired as exc:
+            if action in ACTIONS:
+                raise ReportReaderUnavailable("report worker could not complete (reader timed out)",
+                                              "timeout") from exc
+            raise ReportPublicationRefused("report worker could not complete") from exc
         except (OSError, subprocess.SubprocessError) as exc:
             raise ReportPublicationRefused("report worker could not complete") from exc
-        require(result.returncode == 0, "report worker refused authenticated evidence")
         out.seek(0)
         data = out.read(limit + 1)
+        if result.returncode == EXIT_CODE and action in ACTIONS:
+            raise ReportReaderUnavailable("report reader unavailable", _unavailable_reason(data))
+        require(result.returncode == 0, "report worker refused authenticated evidence")
     require(len(data) <= limit, "report worker response exceeds limit")
     try:
         from ..reports.adjudication_contract import _strict_json
         return _strict_json(data, limit, "worker response")
     except (ValueError, TypeError) as exc:
         raise ReportPublicationRefused("report worker response is invalid") from exc
+
+
+def _unavailable_reason(data):
+    """Closed reason from the worker's fixed document; anything else is generic."""
+    from ..reports.availability import REASONS, SCHEMA
+    try:
+        value = json.loads(data)
+    except (ValueError, UnicodeDecodeError):
+        return "unavailable"
+    if (type(value) is dict and set(value) == {"schema", "reason"} and value["schema"] == SCHEMA
+            and value["reason"] in REASONS):
+        return value["reason"]
+    return "unavailable"
 
 
 def _package(root, reference):

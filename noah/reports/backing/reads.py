@@ -16,17 +16,21 @@ from .keys import (
     fee_rate_key,
     hex_decode,
     hex_encode,
+    last_owner_hotkey_lost_block_key,
+    maturity_rate_key,
     pal_swap_initialized_key,
     parse_alpha_v2_key,
     subnet_alpha_in_key,
     subnet_alpha_out_key,
     subnet_mechanism_key,
+    subnet_owner_hotkey_key,
     subnet_state_key,
     subnet_tao_key,
     subtoken_enabled_key,
     swap_balancer_key,
     timestamp_now_key,
     total_networks_key,
+    unlock_rate_key,
 )
 from .rpc import RunFailure
 from .scale import (
@@ -46,6 +50,12 @@ from .scale import (
     encode_sim_args,
     encode_u16,
 )
+from .u64f64 import (
+    DEFAULT_MATURITY_RATE,
+    DEFAULT_UNLOCK_RATE,
+    LOCK_STATE_ZERO_THRESHOLD,
+    roll_forward_buy_long_lock,
+)
 
 
 class Reader:
@@ -55,6 +65,11 @@ class Reader:
         self.page_count = 0
         self.position_count = 0
         self.runtime_spec = None
+        self.block_number: int | None = None
+        self._unlock_rate: int | None = None
+        self._maturity_rate: int | None = None
+        self._subnet_owner_hotkeys: dict[int, bytes | None] = {}
+        self._owner_hotkey_lost_blocks: dict[tuple[int, bytes], int | None] = {}
         self._compatible_buy_long_locks = False
 
     def ensure_block(self, supplied_number: int | None) -> tuple[int, int]:
@@ -70,7 +85,13 @@ class Reader:
             raise RunFailure("block_not_canonical")
         if supplied_number is not None and supplied_number != number:
             raise RunFailure("block_number_mismatch")
+        self.block_number = number
         return number, self.timestamp_ms()
+
+    def current_block_number(self) -> int:
+        if self.block_number is None:
+            self.block_number = _header_number(self.source.call("chain_getHeader", [self.block_hash]))
+        return self.block_number
 
     def spec_version(self) -> int:
         version = self.source.call("state_getRuntimeVersion", [self.block_hash])
@@ -264,14 +285,42 @@ class Reader:
     def collateral(self, netuid: int, coldkey: bytes) -> int:
         return self._u64(coldkey_miner_collateral_key(netuid, coldkey), default=0)
 
+    def unlock_rate(self) -> int:
+        if self._unlock_rate is None:
+            self._unlock_rate = self._u64(unlock_rate_key(), default=DEFAULT_UNLOCK_RATE)
+        return self._unlock_rate
+
+    def maturity_rate(self) -> int:
+        if self._maturity_rate is None:
+            self._maturity_rate = self._u64(maturity_rate_key(), default=DEFAULT_MATURITY_RATE)
+        return self._maturity_rate
+
+    def subnet_owner_hotkey(self, netuid: int) -> bytes | None:
+        if netuid not in self._subnet_owner_hotkeys:
+            raw = self._raw(subnet_owner_hotkey_key(netuid))
+            if raw is not None and len(raw) != 32:
+                raise RunFailure("decode_error")
+            self._subnet_owner_hotkeys[netuid] = raw
+        return self._subnet_owner_hotkeys[netuid]
+
+    def last_owner_hotkey_lost_block(self, netuid: int, hotkey: bytes) -> int | None:
+        cache_key = (netuid, hotkey)
+        if cache_key not in self._owner_hotkey_lost_blocks:
+            raw = self._raw(last_owner_hotkey_lost_block_key(netuid, hotkey))
+            try:
+                self._owner_hotkey_lost_blocks[cache_key] = None if raw is None else decode_u64(raw)
+            except ScaleError as exc:
+                raise RunFailure("decode_error") from exc
+        return self._owner_hotkey_lost_blocks[cache_key]
+
     def on_stake_lock_mass(self, coldkey: bytes, netuid: int, reported: int) -> int:
-        """Normalize the v601 aggregate only with exact non-decaying side evidence.
+        """Normalize the v601 aggregate by the exact rolled buy-long side lock.
 
         get_coldkey_lock includes the buy-long contribution kept off-stake;
-        stake_availability subtracts it. In perpetual mode its mass never
-        decays. A mass >=100 cannot be removed by conviction dust cleanup.
-        Other modes keep the original mismatch refusal until their rolled
-        side-lock semantics are independently supported. All reads stay at B.
+        stake_availability subtracts it. Both roll the stored side lock to B
+        first, so its decay and dust cleanup are replayed here bit for bit.
+        A perpetual mass of at least the dust threshold can neither decay nor be
+        removed, so it needs no further reads. All reads stay at B.
         """
         if not self._compatible_buy_long_locks:
             return reported
@@ -284,11 +333,27 @@ class Reader:
         if mode not in (None, b"\x00", b"\x01"):
             raise RunFailure("decode_error")
         side_mass = int.from_bytes(raw[32:40], "little")
-        if mode != b"\x00" or side_mass < 100:
-            return reported
-        if side_mass > reported:
+        perpetual_lock = mode == b"\x00"  # is_perpetual_lock: only an explicit Some(false).
+        if perpetual_lock and side_mass >= LOCK_STATE_ZERO_THRESHOLD:
+            rolled_mass = side_mass
+        else:
+            hotkey = raw[0:32]
+            # An absent owner is the runtime's ValueQuery default, the zero account.
+            owner_lock = (self.subnet_owner_hotkey(netuid) or bytes(32)) == hotkey
+            rolled_mass, _conviction, _last_update = roll_forward_buy_long_lock(
+                side_mass,
+                int.from_bytes(raw[40:56], "little"),
+                int.from_bytes(raw[56:64], "little"),
+                self.current_block_number(),
+                self.unlock_rate(),
+                self.maturity_rate(),
+                owner_lock,
+                perpetual_lock,
+                None if owner_lock else self.last_owner_hotkey_lost_block(netuid, hotkey),
+            )
+        if rolled_mass > reported:
             raise RunFailure("lock_cross_check_failed")
-        return reported - side_mass
+        return reported - rolled_mass
 
     def sim(self, netuid: int, amount: int) -> SimSwap:
         raw = self._call("SwapRuntimeApi_sim_swap_alpha_for_tao", encode_sim_args(netuid, amount))
