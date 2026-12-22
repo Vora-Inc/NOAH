@@ -266,6 +266,10 @@
       "mode": "100644",
       "sha256": "89ba4fa708e1978a5741d53bcf4e0c3758905f4a620d1f4ecb939bfd7bf88d78"
     },
+    "docs/runtime601-buy-long-lock-hotfix.md": {
+      "mode": "100644",
+      "sha256": "084822be8c5b1df2ea966958980f3eb001fee6496444ea70f42cca020f007171"
+    },
     "fixtures/shared/MANIFEST.sha256": {
       "mode": "100644",
       "sha256": "18c83a2531fcff645864d82013aa20eb86058caa9be60c3945ba9337bfc2ddfc"
@@ -2080,7 +2084,7 @@
     },
     "noah/reports/backing/engine.py": {
       "mode": "100644",
-      "sha256": "0a44c0a896bc1572fa3c8833c1dabd4b5129b9e436e1ffc2cf47d2cd14007035"
+      "sha256": "58dea7ce89eb59200d5d8ae4d8e56ccfb5bacd6728ce9df01a51df27a3a9e45b"
     },
     "noah/reports/backing/finality.py": {
       "mode": "100644",
@@ -2096,7 +2100,7 @@
     },
     "noah/reports/backing/keys.py": {
       "mode": "100644",
-      "sha256": "ffc921010abffeabc1206b9801f25c942fba319b5969586c6b058e966b1f2e72"
+      "sha256": "0ac06699b5aaa2e97dd17dd656da14584cae83c4f5b542590d4874b780d36bf7"
     },
     "noah/reports/backing/offline.py": {
       "mode": "100644",
@@ -2136,7 +2140,7 @@
     },
     "noah/reports/backing/reads.py": {
       "mode": "100644",
-      "sha256": "46b0f0480ac097d107e76311c1394239b43ed3ac47198562a0d1a76020dfd711"
+      "sha256": "ba2f2af24899e3c91e470693436a3cd99c8fa4a1f8bd3ad1c25e9032c5d8be30"
     },
     "noah/reports/backing/result.py": {
       "mode": "100644",
@@ -2665,6 +2669,10 @@
     "noah/reports/tests/test_runtime491_reports.py": {
       "mode": "100644",
       "sha256": "ca38cb6d162fbf4d65847c0213ac67b2c063e0ccf4ff9f9ff4a05e31015e9786"
+    },
+    "noah/reports/tests/test_runtime601_buy_long_locks.py": {
+      "mode": "100644",
+      "sha256": "3c4061f0d249cda5d07a34cc9a40b0c115cf63cf904ab84c7586ce8753eb5eb0"
     },
     "noah/reports/tests/test_scale_keys.py": {
       "mode": "100644",
