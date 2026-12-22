@@ -268,7 +268,7 @@
     },
     "docs/runtime601-buy-long-lock-hotfix.md": {
       "mode": "100644",
-      "sha256": "084822be8c5b1df2ea966958980f3eb001fee6496444ea70f42cca020f007171"
+      "sha256": "c0008a24d977141b472947e914db359cdd75cac8cca71fbf02fff9346b4d2b27"
     },
     "fixtures/shared/MANIFEST.sha256": {
       "mode": "100644",
@@ -2112,7 +2112,7 @@
     },
     "noah/reports/backing/keys.py": {
       "mode": "100644",
-      "sha256": "0ac06699b5aaa2e97dd17dd656da14584cae83c4f5b542590d4874b780d36bf7"
+      "sha256": "7c6e0ef6f7b9e843724e7d96014686d2c0ea99778d7eedbc8fd510f347fbeb51"
     },
     "noah/reports/backing/offline.py": {
       "mode": "100644",
@@ -2152,7 +2152,7 @@
     },
     "noah/reports/backing/reads.py": {
       "mode": "100644",
-      "sha256": "ba2f2af24899e3c91e470693436a3cd99c8fa4a1f8bd3ad1c25e9032c5d8be30"
+      "sha256": "0f1590186f84009fd17a502c99661cf219fe9d91929378d5f045112c805c1277"
     },
     "noah/reports/backing/result.py": {
       "mode": "100644",
@@ -2196,7 +2196,7 @@
     },
     "noah/reports/backing/u64f64.py": {
       "mode": "100644",
-      "sha256": "5b7e631ac1267e4b4eca0ae803dca5f179dcf8dbe11183282218ad6421e0c6cb"
+      "sha256": "33e94f0c0fcc7ba111d18f1634870bf94d99df1a6d30aaf3b606c1bbb8457b42"
     },
     "noah/reports/budget.py": {
       "mode": "100644",
@@ -2688,7 +2688,7 @@
     },
     "noah/reports/tests/test_runtime601_buy_long_locks.py": {
       "mode": "100644",
-      "sha256": "3c4061f0d249cda5d07a34cc9a40b0c115cf63cf904ab84c7586ce8753eb5eb0"
+      "sha256": "f9df15c03d971b7f80ea2355f6534f96854677f82df5cccff5c40c508df3b77f"
     },
     "noah/reports/tests/test_scale_keys.py": {
       "mode": "100644",
@@ -2740,7 +2740,7 @@
     },
     "noah/reports/tests/test_u64f64.py": {
       "mode": "100644",
-      "sha256": "d771541e820e372e12780de08bd7eb09b3db5a33dcc0915b2b43429a331a665e"
+      "sha256": "14641787ab9b35694cb27fefbe2a5659f373a0825b6e557cd6c239c016a007c2"
     },
     "noah/reports/tests/test_verification.py": {
       "mode": "100644",
@@ -3476,9 +3476,9 @@
     }
   },
   "review": {
-    "date": "2026-12-21",
-    "evidence_sha256": "f67ab16061ef9d5a4b1aee99e8cd814f3a127d2f9e9cf3e19eba3dc0a8b90d4c",
-    "owner": "NOAH public release delta review",
+    "date": "2026-12-22",
+    "evidence_sha256": "386b3f8f2bfd951e4a8a9010e7bc07c56b079004854613c41a676c8d8a1bf6b3",
+    "owner": "Codex public application source reviewer",
     "status": "reviewed"
   },
   "schema": "noah.application-vex/1",
