@@ -11,8 +11,12 @@ mass at least100rao can be subtracted exactly: its mass does not decay and canno
 be removed by conviction dust cleanup. The normalized mass must equal the runtime
 availability row exactly. The separate collateral/available check is retained.
 Malformed evidence, unexplained differences, decaying mode, unspecified mode and
-small locks needing rolled-conviction handling continue to fail closed. Older
-runtimes and already matching601 rows keep the original reads and results.
+small locks needing rolled-conviction handling continue to fail closed. Earlier
+runtimes and already matching approved rows keep the original reads and results.
+The same lock model is supported for601 and later runtimes only after the existing
+report-runtime qualification succeeds. Future602+ code must have its own reviewed
+report approval; its version number alone never enables this adjustment. Changed
+or unsupported lock layouts and unapproved runtimes continue to fail closed.
 
 No formula, report preimage, calculation version, signature, deadline or successful
 report answer is changed. This is a narrow fix, not general support for every

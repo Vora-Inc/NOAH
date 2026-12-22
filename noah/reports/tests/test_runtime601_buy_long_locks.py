@@ -23,6 +23,7 @@ def case(*, spec=601, side=150, mode=b'\x00', total_lock=250, row=None, collater
         value=storage.get(bytes.fromhex(params[0][2:]))
         return None if value is None else '0x'+value.hex()
     reader=Reader(SimpleNamespace(call=call),BLOCK);reader.runtime_spec=spec
+    reader._compatible_buy_long_locks = spec >= 601  # Explicitly approved test fixture.
     reader.lock_mass=lambda *_: total_lock
     reader.collateral=lambda *_: collateral
     return reader, {COLD: row or Availability(1000,100,900)}, calls
@@ -88,3 +89,31 @@ def test_collateral_available_cross_check_still_refuses():
 def test_correct_collateral_available_cross_check_passes():
     reader,rows,_=case(collateral=20,row=Availability(1000,100,880))
     _cross_check(reader,NET,rows)
+
+
+def test_future_approved_compatible_runtime_uses_the_same_exact_model():
+    reader,rows,_=case(spec=602)
+    _cross_check(reader,NET,rows)
+
+
+def test_future_unapproved_runtime_cannot_enable_the_adjustment():
+    reader,rows,calls=case(spec=602)
+    reader._compatible_buy_long_locks=False
+    with pytest.raises(RunFailure,match='lock_cross_check_failed'):_cross_check(reader,NET,rows)
+    assert calls==[]
+
+
+@pytest.mark.parametrize('approved',[True,False])
+def test_runtime_qualification_controls_forward_compatibility(approved):
+    reader,_,_=case(spec=602)
+    reader._runtime_qualification=lambda spec: approved
+    assert reader.qualified_runtime(602) is approved
+    assert reader._compatible_buy_long_locks is approved
+
+
+def test_new_runtime_without_an_approval_is_rejected_before_calculation(monkeypatch):
+    from noah.reports.backing import reads
+    from noah.reports.tests.test_failures import _ready,_reason
+    monkeypatch.setattr(reads,'configured',lambda:False)
+    chain=_ready();chain.spec=602
+    assert _reason(chain)[:2]==('UNSUPPORTED','runtime_spec_not_pinned')

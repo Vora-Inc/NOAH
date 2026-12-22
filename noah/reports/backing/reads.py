@@ -55,6 +55,7 @@ class Reader:
         self.page_count = 0
         self.position_count = 0
         self.runtime_spec = None
+        self._compatible_buy_long_locks = False
 
     def ensure_block(self, supplied_number: int | None) -> tuple[int, int]:
         finalized = self._hash(self.source.call("chain_getFinalizedHead", []))
@@ -79,6 +80,16 @@ class Reader:
         return self.runtime_spec
 
     def qualified_runtime(self, spec: int) -> bool:
+        self._compatible_buy_long_locks = False
+        approved = self._runtime_qualification(spec)
+        # A reports approval attests compatibility with this reader contract;
+        # a future version number alone cannot enable the lock adjustment.
+        self._compatible_buy_long_locks = bool(
+            approved and self.runtime_spec == spec and spec >= 601
+        )
+        return approved
+
+    def _runtime_qualification(self, spec: int) -> bool:
         from .constants import SUPPORTED_SPECS, RUNTIME_CODE_PINS
         if spec in RUNTIME_CODE_PINS:
             code = self.source.call("state_getStorageHash", ["0x3a636f6465", self.block_hash])
@@ -262,7 +273,7 @@ class Reader:
         Other modes keep the original mismatch refusal until their rolled
         side-lock semantics are independently supported. All reads stay at B.
         """
-        if self.runtime_spec != 601:
+        if not self._compatible_buy_long_locks:
             return reported
         raw = self._raw(buy_long_locked_collateral_key(netuid, coldkey))
         if raw is None:
