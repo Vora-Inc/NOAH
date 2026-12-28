@@ -225,8 +225,11 @@ def test_forced_replay_revisits_completed_cursor_and_is_idempotent(tmp_path):
         assert facts(recovered) == facts(clean)
 
 
-def test_transport_outage_at_last_block_resumes_only_that_block(tmp_path):
+def test_transport_outage_at_last_block_resumes_only_that_block(tmp_path,monkeypatch):
     from noah.chain.live import LiveRunnerChain, ReadTransportUnavailable
+    from noah.chain import live
+
+    waits=[];monkeypatch.setattr(live,'_pause',waits.append)
 
     store = a_store(tmp_path)
     deposits = {FIRST + 1: a_deposit()}
@@ -245,6 +248,7 @@ def test_transport_outage_at_last_block_resumes_only_that_block(tmp_path):
     broken.events = read
     with pytest.raises(ReadTransportUnavailable):
         collect(store, broken, finalize=True)
+    assert waits==list(live.TRANSPORT_RETRY_DELAYS)
     assert not store.day_was_scanned(0)
     recovered = FinalizedChain(deposits=deposits)
     collect(store, recovered, finalize=True)

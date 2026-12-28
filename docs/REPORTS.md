@@ -512,19 +512,21 @@ An actual Mainnet frozen request contained 127 targets. One reader's complete
 block bodies consumed 113,929,245 response bytes; its global AlphaV2 inventory
 contained 342,537 keys in 343 pages and consumed 90,787,303 wire bytes. Two
 independent readers therefore cannot fit the former 256 MiB aggregate ceiling,
-even before other required reads. Format 3 selects finite 768 MiB network and
+even before other required reads. Format 3 selects finite 3,840 MiB network and
 retained-input ceilings, with 200,000 calls and 8 MiB single-response limits.
 The actual paired 127-target trial reached 900 seconds while the slower second
 reader was still completing its full block window; it did not exhaust bytes or
-memory. Compatible weekly collection therefore has a finite 3,600-second budget,
-including both internal raw replays. The parent allows 3,900 seconds for that
+memory. Compatible weekly collection therefore has a finite 7,200-second budget,
+including both internal raw replays. The parent allows 7,500 seconds for that
 collection and for hash-pinned format 3 offline verification, including startup
 and cleanup. Nonweekly collection and historical format 1/2 replay retain their
 900-second parent bounds; assignment generation retains 120 seconds. There is
-no operator timeout override. A timeout refuses publication and preserves the
-frozen request. The longer bound still needs actual full-request qualification. Raw streams use contiguous, bounded 32 MiB expanded
+no operator timeout override. Shared engine clients inherit the remaining invocation
+time and clock: a global inventory is not cut off by a separate 180-second target
+clock, and starting another target cannot replenish the invocation budget. A timeout
+refuses publication and preserves the frozen request. The longer bound still needs actual full-request qualification. Raw streams use contiguous, bounded 32 MiB expanded
 chunks. Per-member limits remain 64 MiB stored/128 MiB expanded; the new package
-allows 384 MiB stored/768 MiB expanded. Actual full-request completion, independent
+allows 1,536 MiB stored/3,840 MiB expanded, including larger frozen block windows. Actual full-request completion, independent
 offline replay and memory measurement are still qualification gates, not implied
 by these ceilings. There is no automatic budget increase or missing-report bypass.
 

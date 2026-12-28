@@ -1,10 +1,12 @@
-"""``LiveRunnerChain._ask`` waits and re-asks when the endpoint reports its
-rate limit, and only then; every other failure is refused at once."""
+"""Read-only rate-limit and recognized-transport budgets are bounded and separate.
+
+Semantic errors and source refusals must still fail immediately.
+"""
 
 import pytest
 
 from noah.chain import live
-from noah.chain.live import ChainUnavailable, LiveRunnerChain, _is_rate_limited
+from noah.chain.live import ChainUnavailable, LiveRunnerChain, ReadTransportUnavailable, _is_rate_limited
 from noah.chain.sources import Refusal
 
 LIMIT = "Historical work rate limit exceeded"
@@ -70,8 +72,9 @@ def test_always_rate_limited_raises_after_seven_attempts(pauses):
     assert "retried 6 times over 195 seconds" in message
 
 
-def test_other_failure_is_not_retried(pauses):
-    question, calls = _flaky([ConnectionError("boom")])
+@pytest.mark.parametrize("error", [ValueError("bad decoded value"), RuntimeError("boom"), PermissionError(13, "permission denied")])
+def test_semantic_or_permission_failure_is_not_retried(pauses, error):
+    question, calls = _flaky([error])
     with pytest.raises(ChainUnavailable) as raised:
         _chain()._ask("a thing", question)
     assert len(calls) == 1
@@ -131,3 +134,28 @@ def test_rate_of_change_error_is_not_retried(pauses):
         _chain()._ask("a thing", question)
     assert len(calls) == 1
     assert pauses == []
+
+
+
+def test_recognized_connection_outage_recovers_same_question(pauses):
+    question, calls = _flaky([ConnectionError('temporary connection outage')])
+    assert _chain()._ask('fixed historical read', question) == 'ok'
+    assert len(calls) == 2 and pauses == [1]
+
+
+def test_persistent_transport_exhausts_its_own_budget(pauses):
+    question, calls = _flaky([ConnectionError('offline')] * 5)
+    with pytest.raises(ReadTransportUnavailable):
+        _chain()._ask('fixed historical read', question)
+    assert len(calls) == 5 and pauses == [1, 5, 15, 30]
+
+
+def test_rate_limit_and_transport_budgets_remain_independent(pauses):
+    failures = []
+    for _ in range(4):
+        failures.extend([Exception(LIMIT), ConnectionError('temporary outage')])
+    failures.extend([Exception(LIMIT), Exception(LIMIT)])
+    question, calls = _flaky(failures)
+    assert _chain()._ask('fixed historical read', question) == 'ok'
+    assert len(calls) == 11
+    assert pauses == [5, 1, 10, 5, 20, 15, 40, 30, 60, 60]

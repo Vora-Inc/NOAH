@@ -11,6 +11,43 @@ from noah.reports import shared_streams as streams
 PIN='0x'+'a'*64
 
 
+@pytest.mark.parametrize('remaining,delay,succeeds', [(600, 35, True), (20, 35, False)])
+def test_shared_rpc_waits_for_bounded_gateway_recovery_without_renewing_deadline(
+        monkeypatch, remaining, delay, succeeds):
+    from noah.reports.backing import rpc
+    import json
+    import websockets.sync.client
+    clock = [0.0]
+    budget = ProviderBudget(seconds=remaining, clock=lambda: clock[0])
+    observed = []
+    class Socket:
+        def send(self, raw):
+            self.request = json.loads(raw)
+        def recv(self, *, timeout):
+            observed.append(timeout)
+            clock[0] += min(timeout, delay)
+            if timeout < delay:
+                raise TimeoutError('bounded test response unavailable')
+            return json.dumps({'jsonrpc': '2.0', 'id': self.request['id'], 'result': '0x0000'})
+        def close(self):
+            pass
+    monkeypatch.setattr(websockets.sync.client, 'connect', lambda *a, **kw: Socket())
+    monkeypatch.setattr(rpc.time, 'sleep', lambda seconds: None)
+    source = SharedEngineSource('ws://unused.invalid', 'reader_a', PIN, budget)
+    source.begin_round()
+    if succeeds:
+        assert source.call('state_call', ['StakeInfoRuntimeApi_get_coldkey_lock', '0x0000', PIN]) == '0x0000'
+        assert observed == [60]
+        assert budget.calls == 1 and len(source.shared_receipts) == 1
+    else:
+        with pytest.raises(TimeoutError):
+            source.call('state_call', ['StakeInfoRuntimeApi_get_coldkey_lock', '0x0000', PIN])
+        assert observed == [20]
+        assert not source.shared_receipts
+    assert budget.deadline == remaining
+    assert rpc.RPC_TIMEOUT_S == 30  # Legacy and standalone report timeout is unchanged.
+
+
 def receipt(method='state_getStorage',params=None,result=None):
     params=['0xab',PIN] if params is None else params
     result={'value':[1]} if result is None else result
@@ -65,6 +102,59 @@ def test_global_retention_limit_is_not_bypassed():
     source,budget=live();budget.retained=budget.retained_limit
     with pytest.raises(ReportError,match='retained'):source.call('state_getStorage',['0xab',PIN])
     assert not source.shared_receipts
+
+
+def test_shared_inventory_outlives_single_report_budget_with_identical_replay(monkeypatch):
+    import json
+    from noah.reports.backing import reads
+    from noah.reports.backing.keys import hex_encode, alpha_v2_prefix
+    from noah.reports.tests.fakes import alpha_storage_key
+    from noah.reports.backing.rpc import RpcClient, RunFailure
+    clock = [0.0]
+    budget = ProviderBudget(seconds=600, clock=lambda: clock[0])
+    key_hexes = sorted(hex_encode(alpha_storage_key(hot, cold, 82))
+                  for hot, cold in [(b'h'*32, b'c'*32), (b'i'*32, b'd'*32)])
+    monkeypatch.setattr(reads, 'KEY_PAGE_SIZE', 1)
+    prefix = hex_encode(alpha_v2_prefix())
+    def transport(endpoint, payload, timeout):
+        budget.request(payload)
+        assert payload['method'] == 'state_getKeysPaged'
+        assert payload['params'][0:2] == [prefix, 1] and payload['params'][-1] == PIN
+        resume_cursor = payload['params'][2]
+        key_page = [key_hex for key_hex in key_hexes if resume_cursor is None or key_hex > resume_cursor][:1]
+        clock[0] += 100
+        reply = {'jsonrpc': '2.0', 'id': payload['id'], 'result': key_page}
+        budget.response(json.dumps(reply))
+        return reply
+    budget.transport = transport
+    short_target = RpcClient(['ws://unused.invalid'], PIN, transport,
+                             run_budget_s=180, clock=lambda: clock[0])
+    source = SharedEngineSource('ws://unused.invalid', 'reader_a', PIN, budget)
+    source.begin_round()
+    actual = source.alpha_inventory(82)
+    assert clock[0] == 300 and budget.calls == 3
+    assert actual == SharedReplaySource([row.to_json() for row in source.shared_receipts], PIN).alpha_inventory(82)
+    with pytest.raises(RunFailure, match='run_budget_exceeded'):
+        short_target.call('state_getKeysPaged', [prefix, 1, None, PIN])
+    assert budget.calls == 3
+    clock[0] = 601
+    with pytest.raises(ReportError, match='time budget'):
+        source.alpha_inventory(82)
+    assert budget.calls == 3
+
+
+def test_new_target_does_not_replenish_shared_invocation_deadline():
+    clock = [0.0]
+    budget = ProviderBudget(seconds=600, clock=lambda: clock[0])
+    source = SharedEngineSource('ws://unused.invalid', 'reader_a', PIN, budget)
+    source.begin_round()
+    assert source.client.deadline == 600
+    clock[0] = 240
+    source.begin_round()
+    assert source.client.deadline == 600 and budget.deadline == 600
+    clock[0] = 601
+    with pytest.raises(ReportError, match='time budget'):
+        source.begin_round()
 
 
 def test_chunk_sequence_and_stream_bounds(tmp_path,monkeypatch):
@@ -124,13 +214,13 @@ def test_package3_capacity_is_selected_only_for_compatible_weekly_requests():
     from noah.reports.tests.test_shared_window import MultiRawChain
     request=MultiRawChain().request()
     budget=budget_for_request(request)
-    assert budget.total_limit==budget.retained_limit==1280*1024**2
-    assert 3590 < budget.remaining() <= 3600
+    assert budget.total_limit==budget.retained_limit==3840*1024**2
+    assert 7190 < budget.remaining() <= 7200
     assert (budget.max_calls,budget.response_limit)==(200000,8*1024**2)
     request.pop('assignments')
     assert budget_for_request(request).total_limit==256*1024**2
     assert (LIMITS.total_bytes,LIMITS.total_expanded_bytes)==(256*1024**2,512*1024**2)
-    assert (SHARED_LIMITS.total_bytes,SHARED_LIMITS.total_expanded_bytes)==(512*1024**2,1280*1024**2)
+    assert (SHARED_LIMITS.total_bytes,SHARED_LIMITS.total_expanded_bytes)==(1536*1024**2,3840*1024**2)
 
 
 @pytest.mark.parametrize('kind',['cycle','order','oversize','foreign'])

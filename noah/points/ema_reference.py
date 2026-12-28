@@ -1,8 +1,10 @@
 """Receipt-parent EMA/spot evidence. No daily history or mutable price oracle."""
 import hashlib
 import json
+import logging
 from pathlib import Path
 
+from ..chain.live import ReadTransportUnavailable
 from ..chain.sources import Unverified
 from ..chain.runtime_compatibility import lookup
 from ..chain.ema_context import EMA_CODES as CODES
@@ -20,6 +22,7 @@ FIELDS = {'schema','method','ema_source','genesis','native_netuid','asset_netuid
           'receipt_native','receipt_asset','parent_native','parent_asset',
           'ema_raw','spot_raw','prices','status','reason'}
 MAX_SIZE = 65536
+_logger = logging.getLogger(__name__)
 
 
 def digest(document):
@@ -133,7 +136,11 @@ class EmaReference:
     def precollect(self, receipts):
         groups={}
         for block,asset in receipts:groups.setdefault(block,set()).add(asset)
-        for block,assets in sorted(groups.items()):self._collect(block,assets)
+        for block,assets in sorted(groups.items()):
+            try:self._collect(block,assets)
+            except ReadTransportUnavailable:
+                _logger.warning('EMA reference transport retries exhausted block=%d',block)
+                raise
 
     def _collect(self, block, assets):
         from .eligibility import compact

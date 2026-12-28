@@ -29,8 +29,8 @@ LIMITS = ReportPackageLimits(manifest_bytes=16*1024**2, member_bytes=64*1024**2,
 # Package/3 shares immutable engine inputs and uses measured Mainnet capacity.
 # Old package schemas retain their original package ceilings below.
 SHARED_LIMITS = ReportPackageLimits(manifest_bytes=16*1024**2, member_bytes=64*1024**2,
-    expanded_member_bytes=128*1024**2, total_bytes=512*1024**2,
-    total_expanded_bytes=1280*1024**2, members=500000, path_depth=12,
+    expanded_member_bytes=128*1024**2, total_bytes=1536*1024**2,
+    total_expanded_bytes=3840*1024**2, members=500000, path_depth=12,
     json_depth=64, line_bytes=8*1024**2)
 ANCESTRY_LIMIT = 10000
 ROSTER_LIMIT = 4096
@@ -419,7 +419,7 @@ def budget_for_request(request, *, process_safe=False):
     if eligible(request):
         from .parallel_readers import ProcessProviderBudget
         factory = ProcessProviderBudget if process_safe else ProviderBudget
-        return factory(seconds=3600, total_bytes=1280*1024**2, retained_bytes=1280*1024**2)
+        return factory(seconds=7200, total_bytes=3840*1024**2, retained_bytes=3840*1024**2)
     return ProviderBudget()
 
 

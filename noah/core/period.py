@@ -16,11 +16,11 @@ class PeriodRefused(SettingsError):
 
 
 class IngestionTemporarilyUnavailable(PeriodRefused):
-    """Only the ingestion stage failed; no scoring or transaction preparation ran."""
+    """A read failed before scoring or transaction preparation; nothing was sent."""
 
-    def __init__(self, height):
+    def __init__(self, height, *, stage="ingestion"):
         self.height = height
-        super().__init__(f"temporary transport outage while ingesting height {height}; nothing submitted")
+        super().__init__(f"temporary transport outage during {stage} at height {height}; nothing submitted")
 
 
 class AlreadyPublished(SettingsError):
@@ -83,7 +83,15 @@ def run_period(chain):
         )
 
     # 2. Before any work: has this period already been published?
-    if chain.already_published(height):
+    # This check only reads/reconciles prior sends; it never submits a new one.
+    # Preserve its intent and rerun the full check after an unavailable read.
+    # Do not extend this catch around publication or submitted-record handling:
+    # a transport failure there can follow a successful broadcast.
+    try:
+        already_published = chain.already_published(height)
+    except ReadTransportUnavailable as error:
+        raise IngestionTemporarilyUnavailable(height, stage="prior publication check") from error
+    if already_published:
         raise AlreadyPublished(
             f"the period at height {height} already has a publication on chain. Rescoring and "
             f"republishing it would spend the rate-limit window the NEXT period needs, so a "

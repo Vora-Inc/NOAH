@@ -1089,6 +1089,10 @@ class LineageStore:
             for table in _WALLET_TABLES:
                 if table in present:
                     conn.execute(_view_sql(conn, table))
+            # TEMP setup starts an implicit transaction. Once main history is
+            # read, leaving it open pins a shared lock and blocks the raw
+            # store's next committed write, even in this same process.
+            conn.commit()
             self._view = Store(conn, store.day_anchor_ts)
         except BaseException:
             conn.close()
