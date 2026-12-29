@@ -52,6 +52,8 @@ class Client:
         self.sent = []
         self.prepared = []
         self.lose_reply = False
+        self.unsigned_head_override = None
+        self.prepare_requests = []
 
     def _call(self, awaitable):
         return asyncio.run(awaitable)
@@ -59,20 +61,21 @@ class Client:
     def compose(self, call):
         return SimpleNamespace(data=call)
 
-    def prepare_call(self, call, *, address, crypto_type, period):
-        # The installed public API delegates to prepare_unsigned, whose nonce
-        # lookup uses use_cache=False. Record that fresh result explicitly.
+    async def prepare_unsigned(self, call, *, address, crypto_type, era):
+        # Match the raw SDK contract; nonce remains a fresh read.
+        self.prepare_requests.append(dict(address=address, crypto_type=crypto_type, era=dict(era)))
         self.prepared.append(self.chain.nonce)
+        current = era["current"] if self.unsigned_head_override is None else self.unsigned_head_override
         return SimpleNamespace(
             address=address,
             genesis_hash=self.chain.genesis_hash(),
             nonce=self.chain.nonce,
             spec_version=self.chain.runtime["specVersion"],
             transaction_version=1,
-            era={"period": period, "current": self.chain.head},
-            era_block_hash=self.chain.block_hash(self.chain.head),
-            call_data=call,
-            payload=call,
+            era={"period": era["period"], "current": current},
+            era_block_hash=self.chain.block_hash(current),
+            call_data=bytes(call.data),
+            payload=bytes(call.data),
         )
 
     async def rpc_request(self, method, params):
@@ -149,14 +152,14 @@ def test_changes_between_persist_and_send_never_transmit(mutation):
 def test_pending_pool_nonce_disagreement_refuses_before_signing():
     chain, wallet = Chain(), Wallet()
     client = Client(chain)
-    original = client.prepare_call
+    original = client.prepare_unsigned
 
-    def pending(*args, **kwargs):
-        result = original(*args, **kwargs)
+    async def pending(*args, **kwargs):
+        result = await original(*args, **kwargs)
         result.nonce += 1
         return result
 
-    client.prepare_call = pending
+    client.prepare_unsigned = pending
     with pytest.raises(ChainUnreadable):
         SDKPreparedTransport(client, wallet).prepare(b"call", chain)
     assert wallet.signatures == 0 and not client.sent
@@ -167,11 +170,11 @@ def test_runtime_admission_uses_fresh_finalized_head_before_signing(admission):
     chain, wallet = Chain(), Wallet()
     client = Client(chain)
     chain.require_weight_runtime = True
-    prepare_call = client.prepare_call
+    prepare_unsigned = client.prepare_unsigned
 
-    def advance(*args, **kwargs):
+    async def advance(*args, **kwargs):
         chain.head += 1
-        return prepare_call(*args, **kwargs)
+        return await prepare_unsigned(*args, **kwargs)
 
     def weight_runtime(block):
         assert block == 101
@@ -180,7 +183,7 @@ def test_runtime_admission_uses_fresh_finalized_head_before_signing(admission):
             raise RuntimeApprovalRequired("weight publication")
         return (487 if admission == "changed" else 486), 1, "approved-code"
 
-    client.prepare_call = advance
+    client.prepare_unsigned = advance
     chain.weight_runtime = weight_runtime
     transport = SDKPreparedTransport(client, wallet)
     if admission == "matched":

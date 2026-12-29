@@ -398,8 +398,9 @@ def _trace(call, origin, events, depth, locks):
         others = [_account(other) for other in args["other_signatories"]]
         account = multisig_account([origin, *others], threshold)
         observed, inner = executed["attributes"], args["call"]
-        if observed.get("multisig") is not None:
-            _require(_account(observed["multisig"]) == account)
+        # The execution event must name the derived account. Missing identity
+        # is unreadable evidence, not permission to assume it matched.
+        _require(_account(observed["multisig"]) == account)
         if observed.get("call_hash") is not None and inner.get("call_hash") is not None:
             _require(observed["call_hash"] == inner["call_hash"])
         _trace(inner, account, events, depth + 1, locks)

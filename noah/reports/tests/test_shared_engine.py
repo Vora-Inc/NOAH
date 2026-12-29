@@ -166,6 +166,28 @@ def test_chunk_sequence_and_stream_bounds(tmp_path,monkeypatch):
     with pytest.raises(ReportError,match='noncontiguous'):streams.load(tmp_path,'engine')
 
 
+@pytest.mark.parametrize('kind', ['responses', 'engine'])
+def test_configured_stream_capacity_exceeds_old_boundary_and_stays_bounded(tmp_path, monkeypatch, kind):
+    # Exercise the real file-count bound without allocating gigabytes of evidence.
+    assert streams.CHUNK_BYTES == 32 * 1024**2
+    assert streams.MAX_CHUNKS == 128
+    monkeypatch.setattr(streams, 'CHUNK_BYTES', 10)
+    rows = [{'n': i} for i in range(streams.MAX_CHUNKS)]
+    # Each row fits individually; no pair fits a chunk.
+    streams.write(tmp_path, kind, rows)
+    assert len(streams.paths(tmp_path, kind)) == 128
+    assert streams.load(tmp_path, kind) == rows
+    overflow = tmp_path / 'overflow'
+    overflow.mkdir()
+    with pytest.raises(ReportError, match='chunk count exceeds bound'):
+        streams.write(overflow, kind, rows + [{'n': 128}])
+    # A surplus contiguous file is rejected by the independent replay reader too.
+    import shutil
+    shutil.copyfile(tmp_path / f'{kind}-0000.jsonl.gz', tmp_path / f'{kind}-0128.jsonl.gz')
+    with pytest.raises(ReportError, match='missing or noncontiguous'):
+        streams.load(tmp_path, kind)
+
+
 def test_chunk_count_and_rehashed_expansion_bound(tmp_path,monkeypatch):
     import gzip,json
     monkeypatch.setattr(streams,'CHUNK_BYTES',8);monkeypatch.setattr(streams,'MAX_CHUNKS',1)

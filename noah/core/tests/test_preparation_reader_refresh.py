@@ -53,6 +53,7 @@ def test_real_reader_sessions_close_then_next_normal_attempt_rechecks_and_signs_
     paired.signing_context = submit_chain.signing_context
     paired.block_hash = submit_chain.block_hash
     client = Client(submit_chain)
+    client.unsigned_head_override = 110  # Simulate an SDK violating the pinned era.
     transport = SDKPreparedTransport(client, wallet)
     with pytest.raises(ChainUnreadable) as caught:
         transport.prepare(b"call", paired)
@@ -86,6 +87,7 @@ def mismatch(*, nonce=False, refresh_error=False, still_stale=False):
             chain.head = submit_chain.head
     chain.refresh_read_connections = refresh
     client = Client(submit_chain)
+    client.unsigned_head_override = submit_chain.head  # Invalid SDK response, not honest node lag.
     return chain, client, wallet, closed
 
 
@@ -107,7 +109,7 @@ def test_reset_failure_is_explicit_refusal_no_sign_or_send():
     assert closed == [True] and wallet.signatures == 0 and not client.sent
 
 
-def test_genuine_upstream_lag_refuses_every_normal_attempt_without_signing():
+def test_sdk_returning_unrequested_ahead_era_refuses_every_attempt_without_signing():
     chain, client, wallet, closed = mismatch(still_stale=True)
     for _ in range(2):
         with pytest.raises(ChainUnreadable):
@@ -124,12 +126,12 @@ def test_genuine_upstream_lag_refuses_every_normal_attempt_without_signing():
 ])
 def test_invalid_unsigned_context_never_authorizes_refresh(field, value):
     chain, client, wallet, closed = mismatch()
-    original = client.prepare_call
-    def changed(*args, **kwargs):
-        unsigned = original(*args, **kwargs)
+    original = client.prepare_unsigned
+    async def changed(*args, **kwargs):
+        unsigned = await original(*args, **kwargs)
         setattr(unsigned, field, value)
         return unsigned
-    client.prepare_call = changed
+    client.prepare_unsigned = changed
     with pytest.raises(ChainUnreadable):
         SDKPreparedTransport(client, wallet).prepare(b'call', chain)
     assert not closed and wallet.signatures == 0 and not client.sent
@@ -138,6 +140,7 @@ def test_invalid_unsigned_context_never_authorizes_refresh(field, value):
 def test_nonce_mismatch_alone_never_closes_readers():
     chain, client, wallet, closed = mismatch(nonce=True)
     client.chain.head = chain.head
+    client.unsigned_head_override = chain.head
     with pytest.raises(ChainUnreadable) as caught:
         SDKPreparedTransport(client, wallet).prepare(b'call', chain)
     assert failure_details(caught.value)['preparation_predicate'] == 'nonce'

@@ -224,6 +224,18 @@ def test_a_multisig_account_does_not_depend_on_signatory_order_but_does_on_thres
     assert len(multisig_account([bytes([n]) * 32 for n in range(100)], 2)) == 32
 
 
+def test_a_multisig_execution_without_its_account_is_not_attributed(caplog):
+    event = executed(SHARED)
+    del event["attributes"]["multisig"]
+    moves = collateral_hand_moves(
+        trail(locked(), event, SUCCESS), signed(multisig(add_call())),
+        netuid=NETUID, block=LOCK,
+    )
+    assert moves.added == ()
+    assert moves.unattributed == (HOTKEY,)
+    assert "was not recorded as a locked arrival" in caplog.text
+
+
 @pytest.mark.parametrize(
     "body, events, expected",
     [
