@@ -77,13 +77,17 @@ class SDKPreparedTransport:
         if (type(agreed) is not dict or set(agreed) != {"nonce", "specVersion", "transactionVersion"}
                 or any(type(value) is not int or not 0 <= value <= 2**64 - 1 for value in agreed.values())):
             raise _preparation_refusal("finalized signing context is malformed", "runtime")
-        # prepare_call -> prepare_unsigned fetches account_nextIndex uncached.
-        unsigned = client.prepare_call(
-            call,
+        # Pin mortality to the already agreed finalized head. The SDK's
+        # period-only helper independently chooses the submission node's head,
+        # which may differ by one block even when every reader is healthy.
+        # Omitting nonce preserves prepare_unsigned's uncached next-index read.
+        composed = client.compose(call)
+        unsigned = client._call(_raw(client).prepare_unsigned(
+            composed,
             address=wallet.ss58_address,
             crypto_type=int(wallet.crypto_type),
-            period=ERA_PERIOD,
-        )
+            era={"period": ERA_PERIOD, "current": head},
+        ))
         runtime = self._live_runtime()  # uncached RPC, not SDK head-codec TTL
         # Identity/runtime failures never authorize reader refresh. Nonce failure
         # keeps its original precedence, but a separately validated mortality-ahead
@@ -131,7 +135,7 @@ class SDKPreparedTransport:
         composed = client.compose(call)
         if bytes(composed.data) != bytes(unsigned.call_data):
             raise _preparation_refusal("prepared call bytes changed", "call_bytes", heads=heads)
-        if not nonce_matches or not head <= current <= after:
+        if not nonce_matches or current != head or not head <= current <= after:
             error = _preparation_refusal(
                 "prepared signer/nonce/genesis/runtime differs from finalized readers" if not nonce_matches
                 else "prepared mortality head is not current finalized history",

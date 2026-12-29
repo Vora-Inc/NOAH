@@ -86,20 +86,33 @@ def test_malformed_or_oversized_status_refuses_without_exposing_payload(monkeypa
     assert 'credential' not in str(error.value)
 
 
-def test_shared_retention_exact_one_and_quarter_gib_boundary():
+def test_shared_retention_exact_three_and_three_quarter_gib_boundary():
     from noah.reports.adjudication import budget_for_request
     from noah.reports.tests.test_shared_window import MultiRawChain
     budget = budget_for_request(MultiRawChain().request(), process_safe=True)
-    assert budget.retained_limit == 1280*1024**2
-    for _ in range(160):
+    assert budget.retained_limit == 3840*1024**2
+    for _ in range(480):
         budget.retain(8*1024**2)
-    assert budget.retained == 1280*1024**2
+    assert budget.retained == 3840*1024**2
     with pytest.raises(ReportError, match='retained byte budget'):
         budget.retain(1)
     budget.bytes = budget.total_limit - 1
     budget.response(b'x')
     with pytest.raises(ReportError, match='response byte budget'):
         budget.response(b'x')
+
+
+def test_two_readers_can_retain_evidence_beyond_previous_aggregate_limit():
+    from noah.reports.adjudication import budget_for_request
+    from noah.reports.tests.test_shared_window import MultiRawChain
+    budget = budget_for_request(MultiRawChain().request(), process_safe=True)
+    def collect(_):
+        for _ in range(96):
+            budget.retain(8*1024**2)
+    collect_parallel(['a', 'b'], collect, budget)
+    assert budget.retained == 1536*1024**2
+    with pytest.raises(ReportError, match='retained byte budget'):
+        budget.retain(8*1024**2 + 1)
 
 
 def test_process_budget_cannot_start_with_existing_connections():

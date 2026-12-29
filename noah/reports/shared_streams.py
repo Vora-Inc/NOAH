@@ -7,7 +7,8 @@ from pathlib import Path
 from .adjudication_contract import require
 
 CHUNK_BYTES = 32 * 1024**2
-MAX_CHUNKS = 32
+# Match the existing 3840 MiB aggregate replay budget without changing chunk or line limits.
+MAX_CHUNKS = 128
 KINDS = ('responses', 'engine')
 
 

@@ -9,10 +9,16 @@ from .test_automatic_null_day_close import GENESIS,make_adapter
 from .test_proxy_route import VALIDATOR
 
 
+@pytest.fixture(autouse=True)
+def no_real_transport_wait(monkeypatch):
+    # Exercise retry budgets without adding real network backoff to local tests.
+    monkeypatch.setattr('noah.chain.live._pause', lambda seconds: None)
+
+
 def fail(error):raise error
 
 def transient_read():
-    return LiveRunnerChain(object(),netuid=2,endpoint='http://127.0.0.1:1')._ask(
+    return LiveRunnerChain(object(),netuid=2,endpoint='https://synthetic.invalid')._ask(
         'final block events',lambda:fail(ConnectionRefusedError('reader unavailable')))
 
 
@@ -98,6 +104,32 @@ def test_sdk_bridge_contract_is_exact():
         assert not _temporary_transport_failure(bad)
 
 
+@pytest.mark.parametrize('reply',['Independent archive unavailable',
+    {'code':-32098,'message':'Independent archive unavailable'}])
+def test_shared_reader_retries_only_exact_sdk_transport_contract(monkeypatch,reply):
+    from async_substrate_interface.errors import SubstrateRequestException
+    from ...chain import live
+    waits=[];asked=[];monkeypatch.setattr(live,'_pause',waits.append)
+    driver=LiveRunnerChain(object(),netuid=2,endpoint='https://synthetic.invalid')
+    def read():
+        asked.append(True)
+        if len(asked)==1:raise SubstrateRequestException(reply)
+        return 42
+    assert driver._ask('fixed historical query',read)==42
+    assert len(asked)==2 and waits==[1]
+
+
+def test_shared_reader_does_not_retry_other_sdk_errors(monkeypatch):
+    from async_substrate_interface.errors import SubstrateRequestException
+    from ...chain import live
+    waits=[];asked=[];monkeypatch.setattr(live,'_pause',waits.append)
+    driver=LiveRunnerChain(object(),netuid=2,endpoint='https://synthetic.invalid')
+    def read():
+        asked.append(True);raise SubstrateRequestException('Block not found')
+    with pytest.raises(ChainUnavailable):driver._ask('fixed historical query',read)
+    assert len(asked)==1 and waits==[]
+
+
 def test_unknown_day_preserves_original_height_across_restart(scenario,monkeypatch):
     s=scenario;install_outage(s,monkeypatch)
     monkeypatch.setattr(s.adapter,'scoring_day_at',lambda height:fail(ReadTransportUnavailable('timestamp unavailable')))
@@ -174,3 +206,68 @@ def test_short_day_zero_cannot_bypass_retry_cooldown(tmp_path, monkeypatch):
         assert len(calls) == expected
     assert calls == [DAY_ZERO_LAST_BLOCK, DAY_ZERO_LAST_BLOCK]
     assert len(chain.publish_calls) == 1
+
+
+@pytest.mark.parametrize('restart', [False, True])
+def test_prior_publication_read_outage_preserves_original_day(scenario, monkeypatch, restart):
+    s = scenario
+    s.step(CLOSE - 1, 0)
+    pending = dict(s.cache['pending'])
+    original = s.adapter.already_published
+    calls = []
+    def checked(height):
+        calls.append(height)
+        if len(calls) == 1:
+            raise ReadTransportUnavailable('prior publication read unavailable')
+        return original(height)
+    monkeypatch.setattr(s.adapter, 'already_published', checked)
+    monkeypatch.setattr('noah.core.loop.time.time', lambda: 1_800_000_000 + s.clock[0])
+    assert s.step(CLOSE + SETTLE, 300).outcome == 'day_catchup_pending'
+    state = read_state(s.path / 'loop.json')
+    assert state['day_catchup_pending'] == pending
+    assert pending['height'] not in state['refused_heights']
+    assert not s.ledger.calls and not list((s.path / 'scores').glob('*.calculation.json'))
+    if restart:
+        for now, sends in ((599, 0), (600, 1)):
+            s.clock[0] = now
+            run_forever(make_adapter(s.path, s.ledger), settle_blocks=SETTLE,
+                        state_path=s.path/'loop.json', lock_path=s.path/'loop.lock',
+                        identity=f'{GENESIS}/2/{VALIDATOR}', iterations=1)
+            assert len(s.ledger.calls) == sends
+    else:
+        s.step(CLOSE + SETTLE, 599)
+        assert len(calls) == 1 and not s.ledger.calls
+        assert s.step(CLOSE + SETTLE, 600).outcome == 'published'
+        assert calls == [pending['height']] * 2
+    receipt = json.loads((s.path/'scores/day-0.submitted.json').read_text())
+    assert receipt['height'] == pending['height'] and len(s.ledger.calls) == 1
+
+
+def test_prior_publication_disagreement_is_not_retryable(scenario, monkeypatch):
+    s = scenario
+    s.step(CLOSE - 1, 0)
+    monkeypatch.setattr(s.adapter, 'already_published',
+                        lambda height: fail(SourceDisagreement('different prior publication evidence')))
+    assert s.step(CLOSE + SETTLE, 300).outcome == 'day_catchup_abandoned'
+    assert 'day_catchup_read_retry' not in read_state(s.path/'loop.json')
+    assert not s.ledger.calls
+
+
+def test_prior_check_transport_failure_preserves_unresolved_intent(scenario, monkeypatch):
+    s = scenario
+    s.step(CLOSE - 1, 0)
+    s.ledger.after_send = lambda _: fail(ReadTransportUnavailable('confirmation unavailable'))
+    assert s.step(CLOSE + SETTLE, 300).outcome == 'day_catchup_abandoned'
+    intent = s.path/'intent.json'
+    before = intent.read_bytes()
+    from ..period import run_period, IngestionTemporarilyUnavailable
+    monkeypatch.setattr(s.adapter, 'already_published',
+                        lambda height: fail(ReadTransportUnavailable('reconciliation unavailable')))
+    with pytest.raises(IngestionTemporarilyUnavailable):
+        run_period(s.adapter)
+    assert intent.read_bytes() == before and len(s.ledger.calls) == 1
+    # The real check still reconciles the existing intent; it cannot send anew.
+    run_forever(make_adapter(s.path, s.ledger), settle_blocks=SETTLE,
+                state_path=s.path/'loop.json', lock_path=s.path/'loop.lock',
+                identity=f'{GENESIS}/2/{VALIDATOR}', iterations=1)
+    assert len(s.ledger.calls) == 1

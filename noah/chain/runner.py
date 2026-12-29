@@ -21,12 +21,15 @@ marked finished when it was not is worse than one left undone: the first is
 treated as complete forever, and the second is simply done again.
 """
 
+import logging
 from dataclasses import dataclass
 
 from ..runtime_events import history_state, observe_accounting, observe_epoch, observe_receipt
 from .collateral import (
+    HandMoves,
+    collateral_hand_moves,
     collateral_locked_at_registration,
-    collateral_moved_by_hand,
+    held_after_swaps,
     lock_total_rao,
     locked_of,
     settle_effect,
@@ -46,6 +49,8 @@ from .pay import attribute_epoch
 from .reads import Provenance, ReadContext
 from .sources import Refusal
 from .store import NOT_READ
+
+_logger = logging.getLogger(__name__)
 
 
 class RunRefused(Refusal):
@@ -310,12 +315,20 @@ def run_day(
             )
             is_epoch = pay_event_present(events, netuid=netuid)
             registered_hotkeys = collateral_locked_at_registration(events, netuid=netuid)
+            # Placing a lock needs the signed calls, so a run that reads no
+            # extrinsics records none; its epochs still need to know of them.
+            hand_moves = (
+                collateral_hand_moves(events, extrinsics, netuid=netuid, block=block)
+                if read_collateral and (extrinsics is not None or is_epoch)
+                else HandMoves()
+            )
+            added_collateral = held_after_swaps(hand_moves.added, swaps)
 
             # The timestamp decides which day something falls in, so a block
             # with nothing in it does not need one. Fetching it for every block
             # was one wasted round trip per block, which over a day is more
             # traffic than everything else the runner does put together.
-            if deposits or is_epoch or registered_hotkeys or swaps:
+            if deposits or is_epoch or registered_hotkeys or swaps or added_collateral:
                 attribution = None
                 try:
                     timestamp = _block_time(chain, block, last_time)
@@ -353,7 +366,8 @@ def run_day(
                             coldkeys=sorted(
                                 {coldkey for _uid, _hotkey, coldkey, _amount in attribution.paid}
                             ),
-                            moved_by_hand=collateral_moved_by_hand(events, netuid=netuid),
+                            unattributed=hand_moves.unattributed,
+                            added=added_collateral,
                             read_collateral=read_collateral,
                         )
                         if attribution is not None
@@ -370,6 +384,14 @@ def run_day(
                         )
                         if registered_hotkeys and read_collateral
                         else None
+                    )
+                    registration_lock_reads = _not_paid_here(
+                        registration_lock_reads, epoch=locked_pay_reads
+                    )
+                    added_lock_reads = _added_lock_reads(
+                        added_collateral,
+                        epoch=locked_pay_reads,
+                        registration=registration_lock_reads,
                     )
                 except Refusal:
                     current_hash = chain.block_hash(block)
@@ -389,6 +411,7 @@ def run_day(
                     or swaps
                     or attribution is not None
                     or registration_lock_reads is not None
+                    or added_lock_reads is not None
                 ):
                     epoch_pay_at_risk = attribution is not None and bool(attribution.paid)
                     _check_not_reorged(
@@ -420,6 +443,10 @@ def run_day(
                     _commit_locked_pay(
                         store, block, block_hash, timestamp, registration_lock_reads
                     )
+
+                if added_lock_reads is not None:
+                    _commit_locked_pay(store, block, block_hash, timestamp, added_lock_reads)
+                    provenance.read("collateralLocked", context)
             else:
                 # This block read as carrying nothing. Every guard above
                 # only runs because `deposits or is_epoch` was true; a
@@ -869,13 +896,12 @@ class _LockedPayReads:
     write from, so nothing here gets re-read after ``_check_not_reorged``
     passes.
 
-    ``unreadable_reason`` covers both of the old, unified ``_record_locked_pay``'s
-    early returns -- collateral not read this run, or a same-block hand-move
-    -- since either one holds every paid coldkey out with the identical
-    reason, so one string serves all of them rather than a reason per
-    coldkey. ``settled`` is empty in that case, and holds one ``(before_rao,
-    after_rao)`` pair per coldkey only on the ordinary,
-    collateral-was-actually-read path.
+    ``unreadable_reason`` covers both early returns -- collateral not read this
+    run, or a same-block hand-move nobody can place -- since either one holds
+    every paid coldkey out with the identical reason. ``settled`` is empty in
+    that case, and otherwise holds ``(before_rao, after_rao, added_rao)`` per
+    coldkey: the lock on each side of the block, and how much of the change the
+    wallet added by hand.
     """
 
     coldkeys: tuple
@@ -884,12 +910,26 @@ class _LockedPayReads:
 
 
 def _locked_pay_reads(
-    chain, block, provenance, context, *, coldkeys, moved_by_hand, read_collateral
+    chain,
+    block,
+    provenance,
+    context,
+    *,
+    coldkeys,
+    unattributed,
+    added,
+    read_collateral,
 ):
     """Read collateral changes for the wallets paid at an epoch block.
 
     Do not net unrelated manual collateral changes into earnings. Keep unreadable
-    lock evidence explicit so later scoring cannot interpret it as zero."""
+    lock evidence explicit so later scoring cannot interpret it as zero.
+
+    Each wallet's row is its own whole change, collateral a coldkey swap moved in
+    this block included. Whether the lineage carries the old coldkey's arrivals
+    across is not known until `coldkey_lineage.resolve`, and for a merge or a
+    repeat it never does: leaving the moved lock out here would let its later
+    release exceed everything recorded as arrived."""
     if not read_collateral:
         # This run did not read collateral at all, and says so per wallet rather
         # than leaving the figures absent. Absent and zero were the same bytes
@@ -898,33 +938,27 @@ def _locked_pay_reads(
         provenance.configured(
             "paidLockedArrivalRao", "not read in this run: the run was told not to"
         )
-        return _LockedPayReads(
-            coldkeys=tuple(coldkeys),
-            unreadable_reason=(
-                f"This run did not read collateral, so what arrived locked and what "
-                f"unlocked at block {block} are unknown rather than zero. Held out of "
-                f"this day's locked-pay figures and named."
-            ),
-            settled={},
+        reason = (
+            f"This run did not read collateral, so what arrived locked and what "
+            f"unlocked at block {block} are unknown rather than zero. Held out of "
+            f"this day's locked-pay figures and named."
         )
-    if moved_by_hand:
-        # A miner changed a lock by hand in the same block the epoch fired, and
-        # the event does not say which wallet, so the movement cannot be split
-        # from what the epoch did. Every wallet paid here is marked unreadable
-        # for its day rather than given a delta that quietly includes the
-        # miner's own transaction. Named, so the hold-out is a fact somebody can
-        # look up rather than a gap.
-        return _LockedPayReads(
-            coldkeys=tuple(coldkeys),
-            unreadable_reason=(
-                f"At block {block} a miner changed collateral by hand in the same block "
-                f"this epoch paid ({', '.join(sorted(moved_by_hand))}). The event does not "
-                f"carry a coldkey and the lock is keyed by one, so what the epoch did "
-                f"cannot be separated from what the miner did. This wallet is held out of "
-                f"this day's locked-pay figures rather than scored on a guess."
-            ),
-            settled={},
+        return _LockedPayReads(tuple(coldkeys), reason, {})
+    if unattributed:
+        # Somebody changed a lock by hand in the same block the epoch fired, and
+        # nothing proves which wallet, so it could be any wallet paid here. Each
+        # is marked unreadable for its day rather than given a delta that
+        # quietly includes that transaction. Named, so the hold-out is a fact
+        # somebody can look up rather than a gap.
+        reason = (
+            f"At block {block} a miner changed collateral by hand in the same block "
+            f"this epoch paid ({', '.join(sorted(set(unattributed)))}). The event does not "
+            f"carry a coldkey, the lock is keyed by one, and the block's calls do not "
+            f"prove which it was, so what the epoch did cannot be separated from what "
+            f"the miner did. This wallet is held out of this day's locked-pay figures "
+            f"rather than scored on a guess."
         )
+        return _LockedPayReads(tuple(coldkeys), reason, {})
     # The witness, asked once per epoch and before any figure is used. Built
     # earlier in this package and, for a while, called by nothing: the reads
     # went straight to the aggregate. That is the same shape as the defect this
@@ -945,11 +979,14 @@ def _locked_pay_reads(
     )
 
     settled = {
-        coldkey: _read_collateral_settle(chain, block, provenance, context, coldkey, declared)
+        coldkey: (
+            *_read_collateral_settle(chain, block, provenance, context, coldkey, declared),
+            added.get(coldkey, 0),
+        )
         for coldkey in coldkeys
     }
 
-    return _LockedPayReads(coldkeys=tuple(coldkeys), unreadable_reason=None, settled=settled)
+    return _LockedPayReads(tuple(coldkeys), None, settled)
 
 
 def _read_collateral_settle(chain, block, provenance, context, coldkey, declared):
@@ -1015,11 +1052,39 @@ def _registration_lock_reads(chain, block, provenance, context, *, registered_ho
     )
 
     settled = {
-        coldkey: _read_collateral_settle(chain, block, provenance, context, coldkey, declared)
+        coldkey: (
+            *_read_collateral_settle(chain, block, provenance, context, coldkey, declared), 0
+        )
         for coldkey in coldkeys
     }
 
-    return _LockedPayReads(coldkeys=tuple(coldkeys), unreadable_reason=None, settled=settled)
+    return _LockedPayReads(tuple(coldkeys), None, settled)
+
+
+def _not_paid_here(registration, *, epoch):
+    """The registration readings, less any wallet this epoch block also paid.
+
+    ``locked_pay`` holds one row per wallet and block, and the epoch's reading is
+    already the wallet's whole change, its registration lock included. Writing
+    again would also undo a hold-out the epoch's reading made."""
+    if registration is None or epoch is None:
+        return registration
+    settled = {c: v for c, v in registration.settled.items() if c not in epoch.coldkeys}
+    return _LockedPayReads(tuple(settled), None, settled) if settled else None
+
+
+def _added_lock_reads(added, *, epoch, registration):
+    """Principal added by hand, as an arrival, for wallets no other reading covers here.
+
+    ``locked_pay`` holds one row per wallet and block. A registration in the same
+    block already recorded the wallet's whole aggregate change, this principal
+    included, so repeating it would count it twice. So did the epoch's reading of
+    a wallet it paid, or that wallet is marked unreadable and must stay so."""
+    covered = {coldkey for reads in (epoch, registration) if reads for coldkey in reads.coldkeys}
+    settled = {coldkey: (0, rao, rao) for coldkey, rao in added.items() if coldkey not in covered}
+    if not settled:
+        return None
+    return _LockedPayReads(tuple(sorted(settled)), None, settled)
 
 
 def _commit_locked_pay(store, block, block_hash, timestamp, reads):
@@ -1045,8 +1110,20 @@ def _commit_locked_pay(store, block, block_hash, timestamp, reads):
             observe_accounting(coldkey, block, block_hash)
         return
     for coldkey in reads.coldkeys:
-        before, after = reads.settled[coldkey]
+        before, after, added = reads.settled[coldkey]
+        # `locked_pay` holds one signed movement per wallet and block (its CHECK
+        # refuses an arrival beside an unlock), so the row is the net change,
+        # added principal included. Arrivals less unlocks is what the
+        # cumulative rule tests, and that is exact either way. The two parts
+        # are logged where netting hides one of them.
         effect = settle_effect(before_rao=before, after_rao=after, announced_rao=0)
+        by_epoch = settle_effect(before_rao=before, after_rao=after, announced_rao=added)
+        if added and by_epoch.pay_unlocked_rao:
+            _logger.info(
+                "block %s: %s added %s rao of collateral by hand and the epoch released %s; "
+                "recorded as one net movement",
+                block, coldkey, added, by_epoch.pay_unlocked_rao,
+            )
         store.record_locked_pay(
             coldkey=coldkey,
             block=block,

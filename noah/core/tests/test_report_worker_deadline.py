@@ -41,8 +41,8 @@ def inputs(tmp_path, *, shared=True,schema='noah.report-adjudication-manifest/3'
 
 def test_only_weekly_collection_and_package3_replay_extend_timeout(tmp_path):
     _,invoke,args=inputs(tmp_path)
-    assert publication.worker_timeout('adjudicate',['--invocation',invoke])==3900
-    assert publication.worker_timeout('adjudicate-verify',args)==3900
+    assert publication.worker_timeout('adjudicate',['--invocation',invoke])==7500
+    assert publication.worker_timeout('adjudicate-verify',args)==7500
     assert publication.worker_timeout('assignment-week',[])==120
     assert publication.worker_timeout('resolve-day',[])==900
 
@@ -89,8 +89,8 @@ def test_actual_parent_timeout_and_timeout_failure_preserve_request(tmp_path,mon
         options['stdout'].write(b'{}');return SimpleNamespace(returncode=0)
     monkeypatch.setattr(publication.subprocess,'run',run)
     assert publication.run_worker('adjudicate','--invocation',invoke)=={}
-    assert seen==[3900] and invoke.read_bytes()==original
-    def timeout(*_a,**_k):raise subprocess.TimeoutExpired('private-worker',3900)
+    assert seen==[7500] and invoke.read_bytes()==original
+    def timeout(*_a,**_k):raise subprocess.TimeoutExpired('private-worker',7500)
     monkeypatch.setattr(publication.subprocess,'run',timeout)
     with pytest.raises(publication.ReportPublicationRefused,match='could not complete'):
         publication.run_worker('adjudicate','--invocation',invoke)

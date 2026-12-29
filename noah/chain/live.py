@@ -57,6 +57,9 @@ class ReadTransportUnavailable(ChainUnavailable):
     """A recognized transport outage, never malformed or disagreeing chain data."""
 
 
+TRANSPORT_RETRY_DELAYS = (1, 5, 15, 30)
+
+
 def _temporary_transport_failure(error):
     import errno
     if isinstance(error, (ConnectionError, TimeoutError)):
@@ -1201,17 +1204,30 @@ class LiveRunnerChain:
         over its limit with a "rate limit" error. That is a wait-and-ask-again
         condition, not an answer: the same question is re-asked after the
         waits in ``_RATE_LIMIT_WAITS``, and only if every attempt is limited
-        is ``ChainUnavailable`` raised (saying how often it was retried). Any
-        other failure is refused at once, with no retry.
+        is ``ChainUnavailable`` raised (saying how often it was retried).
+        Recognized transport outages have a separate bounded retry budget, so a
+        short disconnect need not discard a caller's completed read prefix.
+        Source refusals and unrecognized failures still propagate immediately.
         """
         self._canary_hash = None  # any other question invalidates the check-read memo
         retries = 0
+        transport_retries = 0
         while True:
+            self._canary_hash = None
             try:
                 return question()
             except Refusal:
                 raise
             except Exception as failure:
+                if (_temporary_transport_failure(failure)
+                        and transport_retries < len(TRANSPORT_RETRY_DELAYS)):
+                    delay = TRANSPORT_RETRY_DELAYS[transport_retries]
+                    transport_retries += 1
+                    # No endpoint, exception text, address or query arguments.
+                    _logger.warning('read transport unavailable; retry=%d wait_seconds=%d',
+                                    transport_retries, delay)
+                    _pause(delay)
+                    continue
                 if _is_rate_limited(failure) and retries < len(_RATE_LIMIT_WAITS):
                     _pause(_RATE_LIMIT_WAITS[retries])
                     retries += 1

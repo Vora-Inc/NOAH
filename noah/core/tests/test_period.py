@@ -646,3 +646,32 @@ class Step5RunsIdenticallyRegardlessOfPublishMode(unittest.TestCase):
         self.assertEqual(len(chain.published), 1)
         self.assertFalse(out["previous_verified"])
         self.assertIn("UNVERIFIED", out["previous_reason"])
+
+
+class PreScoringPublicationCheckTransport(unittest.TestCase):
+    def test_retryable_check_never_reaches_scoring_or_send(self):
+        from ...chain.live import ReadTransportUnavailable
+        from ..period import IngestionTemporarilyUnavailable
+        chain = Recorder()
+        def unavailable(height):
+            chain._note('already?')
+            raise ReadTransportUnavailable('historical check unavailable')
+        chain.already_published = unavailable
+        with self.assertRaises(IngestionTemporarilyUnavailable) as caught:
+            run(chain)
+        self.assertEqual(caught.exception.height, 1000)
+        self.assertEqual(chain.calls, ['pin', 'already?'])
+        self.assertEqual(chain.published, [])
+
+    def test_post_send_transport_is_never_classified_as_pre_scoring(self):
+        from ...chain.live import ReadTransportUnavailable
+        from ..period import IngestionTemporarilyUnavailable
+        chain = Recorder()
+        def sent(vector, height):
+            chain.published.append((dict(vector), height))
+            raise ReadTransportUnavailable('confirmation unavailable')
+        chain.publish = sent
+        with self.assertRaises(ReadTransportUnavailable) as caught:
+            run(chain)
+        self.assertNotIsInstance(caught.exception, IngestionTemporarilyUnavailable)
+        self.assertEqual(len(chain.published), 1)

@@ -126,6 +126,15 @@ foreign/NOAH EMA ratio and spot-price ratio. Root TAO has a one-TAO numerator.
 See [the complete valuation rule](ORDINARY_SCORING.md#which-tokens-count).
 Historical accepted credits are preserved rather than repriced.
 
+If a historical price read is temporarily unavailable, input preparation retries
+that same block after waits of 1, 5, 15 and 30 seconds. References already
+completed in the current pass stay authenticated in memory. Every retry still
+requires both readers and the same finalized block; no later price or substitute
+credit is used. Exhausted retries stop preparation without publishing a guessed
+score. Only recognized transport failures enter this retry. Disagreement, unverified
+data and semantic price refusals still fail
+closed. A process restart reauthenticates the references.
+
 ## Checking a receipt
 
 Check the actual stake amount received, not just a displayed TAO-equivalent

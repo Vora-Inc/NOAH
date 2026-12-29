@@ -5,7 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from noah.chain.sources import SourceDisagreement, Unverified
+from noah.chain.sources import SourceDisagreement, SourceLied, Unverified, Refusal
+from noah.chain.agreeing import SourceFailed
+from noah.chain.live import ChainUnavailable, AlphaPriceUnreadable
 from noah.core.calculation_record import encoded
 from noah.points import ema_policy
 from noah.points.ema_reference import EmaReference, credit, digest, validate_reference_proof, validate_fixture
@@ -41,6 +43,90 @@ def test_parent_snapshot_group_shares_many_receipts_and_restart_reauthenticates(
     assert len(c.documents)==3
     restarted=EmaReference(chain,tmp_path,2,'SubnetMovingPrice');restarted.result(50,3)
     assert chain.calls['ema_snapshot']==2
+
+
+def test_transient_exact_block_retry_preserves_completed_prefix_and_proof_bytes(tmp_path,monkeypatch):
+    from noah.chain import live
+    waits=[];monkeypatch.setattr(live,'_pause',waits.append)
+    class Flaky(EmaChain):
+        def __init__(self):super().__init__();self.asked=[];self.failed=False;self.driver=live.LiveRunnerChain(None,netuid=2,endpoint='wss://a.example:443')
+        def ema_price_snapshot(self,block,assets,**kwargs):
+            def read():
+                self.asked.append(block)
+                if block==50 and not self.failed:
+                    self.failed=True;raise TimeoutError('temporary transport unavailable')
+                return EmaChain.ema_price_snapshot(self,block,assets,**kwargs)
+            return self.driver._ask('EMA snapshot',read)
+    receipts=[(50,3),(50,0),(51,3)]
+    clean=EmaReference(EmaChain(),tmp_path/'clean',2,'SubnetMovingPrice');clean.precollect(receipts)
+    chain=Flaky();retry=EmaReference(chain,tmp_path/'retry',2,'SubnetMovingPrice');retry.precollect(receipts)
+    assert chain.asked==[49,50,50] and waits==[1]
+    assert retry.documents==clean.documents and retry.results==clean.results
+    actual={p.name:p.read_bytes() for p in (tmp_path/'retry'/'points-reference-proofs').glob('*.json')}
+    expected={p.name:p.read_bytes() for p in (tmp_path/'clean'/'points-reference-proofs').glob('*.json')}
+    assert len(actual)==3 and actual==expected
+
+
+@pytest.mark.parametrize('failure',[TimeoutError,ConnectionResetError])
+def test_shared_read_adapter_retries_holding_owner_query_at_same_block(monkeypatch,failure):
+    from noah.chain import live
+    from noah.chain.seats import _NULL_ACCOUNT
+    waits=[];monkeypatch.setattr(live,'_pause',waits.append)
+    class Node:
+        def __init__(self):self.queries=[]
+        def get_block_hash(self,block):return h(block)
+        def query(self,*args,**kwargs):
+            self.queries.append((args,kwargs))
+            if len(self.queries)==1:
+                raise failure('temporary transport unavailable')
+            return SimpleNamespace(value=_NULL_ACCOUNT)
+    node=Node();driver=live.LiveRunnerChain(node,netuid=2,endpoint='wss://a.example:443')
+    assert driver.hotkey_owners(['synthetic-hotkey'],50)=={'synthetic-hotkey':_NULL_ACCOUNT}
+    assert waits==[1] and len(node.queries)==2 and node.queries[0]==node.queries[1]
+    assert node.queries[0][1]['block_hash']==h(50)
+
+
+def test_unrecognized_sdk_refusal_never_enters_shared_transport_retry(monkeypatch):
+    from noah.chain import live
+    waits=[];monkeypatch.setattr(live,'_pause',waits.append)
+    driver=live.LiveRunnerChain(None,netuid=2,endpoint='wss://a.example:443');asked=[]
+    def missing():
+        asked.append(True);raise ValueError('Independent archive unavailable')
+    with pytest.raises(ChainUnavailable):driver._ask('historical read',missing)
+    assert len(asked)==1 and waits==[]
+
+
+def test_persistent_read_failure_is_bounded_and_never_creates_missing_proof(tmp_path,monkeypatch):
+    from noah.chain import live
+    waits=[];monkeypatch.setattr(live,'_pause',waits.append)
+    class Missing(EmaChain):
+        def __init__(self):super().__init__();self.asked=[];self.driver=live.LiveRunnerChain(None,netuid=2,endpoint='wss://a.example:443')
+        def ema_price_snapshot(self,block,assets,**kwargs):
+            def read():
+                self.asked.append(block)
+                if block==50:raise TimeoutError('still unavailable')
+                return EmaChain.ema_price_snapshot(self,block,assets,**kwargs)
+            return self.driver._ask('EMA snapshot',read)
+    chain=Missing();collector=EmaReference(chain,tmp_path,2,'SubnetMovingPrice')
+    with pytest.raises(ChainUnavailable):collector.precollect([(50,3),(51,3)])
+    assert waits==list(live.TRANSPORT_RETRY_DELAYS)
+    assert chain.asked==[49]+[50]*(len(waits)+1)
+    assert (50,3) in collector.results and (51,3) not in collector.results
+    files=list((tmp_path/'points-reference-proofs').glob('*.json'))
+    assert len(files)==1 and json.loads(files[0].read_bytes())['receipt']['block']==50
+
+
+@pytest.mark.parametrize('fault',[SourceDisagreement('different'),SourceLied('wrong'),
+    Unverified('unknown'),SourceFailed('unexpected'),Refusal('not an availability refusal'),
+    AlphaPriceUnreadable('invalid price'),ValueError('invalid')])
+def test_unsafe_or_malformed_reference_never_enters_availability_retry(tmp_path,monkeypatch,fault):
+    from noah.chain import live
+    waits=[];monkeypatch.setattr(live,'_pause',waits.append)
+    chain=EmaChain();chain.price_fault=fault
+    collector=EmaReference(chain,tmp_path,2,'SubnetMovingPrice')
+    with pytest.raises(type(fault)):collector.precollect([(50,3)])
+    assert waits==[] and chain.calls['ema_snapshot']==1
+    assert not list(tmp_path.rglob('*.json'))
 
 
 @pytest.mark.parametrize('asset',[0,3])
@@ -106,6 +192,25 @@ def ema_fixture(tmp_path):
         pointsPricing=p.ema_collector.documents,pointsPricingBoundary=dict(anchor={'block':49,'hash':h(49)},effectiveBlock=50,
             policySha256='a'*64,predecessorPolicySha256='b'*64,emaSource='SubnetMovingPrice',genesis=chain.genesis_hash(),nativeNetuid=2))
     return f,p
+
+
+def test_transient_read_retry_keeps_actual_financial_fixture_and_both_engines_identical(tmp_path,monkeypatch):
+    from noah.chain import live
+    (tmp_path/'clean').mkdir();(tmp_path/'retry').mkdir()
+    expected,_=ema_fixture(tmp_path/'clean')
+    original=EmaChain.ema_price_snapshot;failed=[];waits=[]
+    driver=live.LiveRunnerChain(None,netuid=2,endpoint='wss://a.example:443')
+    def flaky(self,*args,**kwargs):
+        def read():
+            if not failed:
+                failed.append(True);raise TimeoutError('temporary transport unavailable')
+            return original(self,*args,**kwargs)
+        return driver._ask('EMA snapshot',read)
+    monkeypatch.setattr(EmaChain,'ema_price_snapshot',flaky)
+    monkeypatch.setattr(live,'_pause',waits.append)
+    actual,_=ema_fixture(tmp_path/'retry')
+    assert waits==[1] and actual==expected
+    assert agreed(actual)==agreed(expected)
 
 
 def test_actual_store_duplicate_events_runtime_rule_and_independent_twins(tmp_path):

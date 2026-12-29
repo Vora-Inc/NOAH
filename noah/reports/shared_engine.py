@@ -6,6 +6,8 @@ from .backing.rpc import RpcClient, canonical_result
 from .backing.rpc_cache import immutable_key
 from .backing.source import ReplaySource
 
+SHARED_RPC_TIMEOUT_SECONDS = 60
+
 
 def engine_key(method, params, pin):
     key = immutable_key(method, params)
@@ -37,7 +39,13 @@ class SharedEngineSource:
 
     def begin_round(self):
         self.receipts = []
-        self.client = RpcClient([self.endpoint], self.block_hash, self.budget.transport, run_budget_s=180)
+        # Inventory is shared across all targets and can legitimately take more
+        # than a short per-target window. Keep it under this invocation's
+        # existing deadline, counters and transport bounds; never renew that
+        # deadline when another target starts.
+        self.client = RpcClient([self.endpoint], self.block_hash, self.budget.transport,
+                                timeout_s=min(SHARED_RPC_TIMEOUT_SECONDS, self.budget.remaining()),
+                                run_budget_s=self.budget.remaining(), clock=self.budget.clock)
 
     def call(self, method, params):
         for transport in self.budget.connections:

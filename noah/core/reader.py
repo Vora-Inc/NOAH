@@ -33,6 +33,18 @@ def _transport_failure_types():
     return (ChainError, RpcConnectionError, RpcPolicyError)
 
 
+def _retryable_weight_read(error):
+    """One extra read may resolve SDK transport failures, never policy rejection."""
+    try:
+        from bittensor.result import ChainError, ErrorCode, RpcConnectionError, RpcPolicyError
+    except ImportError:
+        return False
+    return (not isinstance(error, RpcPolicyError) and (
+        isinstance(error, RpcConnectionError)
+        or (isinstance(error, ChainError) and error.name is None
+            and error.code is ErrorCode.UNKNOWN)))
+
+
 def _storage_function_not_found_type():
     """``StorageFunctionNotFound`` itself, for `_owner_hotkey_or_absent`'s
     own except clause -- looked up the same lazy, only-on-failure way
@@ -347,23 +359,20 @@ class ChainReader:
     def _scan_weights_set(self, netuid, uid, from_block, to_block, *, first_only):
         """Scan this seat's WeightsSet events, stopping early only when requested."""
         seen = 0
-        unread_blocks = []
         matches = []
-        for block in range(from_block, to_block + 1):
+
+        def read(block):
+            nonlocal seen
             try:
                 raw = unwrap(self.client.query(("System", "Events"), None, block=block))
             except _transport_failure_types() as error:
-                unread_blocks.append((block, error))
-                continue
+                return error
             if not isinstance(raw, list):
                 # See committed_in_period's identical check: a non-list answer
                 # that did not raise is not documented as "no events here",
                 # and a single endpoint returning a shortened list without
                 # raising is measured, not hypothetical (chain/agreeing.py).
-                unread_blocks.append(
-                    (block, ValueError(f"answered with {raw!r}, not a list of events"))
-                )
-                continue
+                return ValueError(f"answered with {raw!r}, not a list of events")
             events = raw
             seen += len(events)
             for event in events:
@@ -378,9 +387,30 @@ class ChainReader:
                 ):
                     matches.append(block)
                     break
+            return None
+
+        unread_blocks = {}
+        for block in range(from_block, to_block + 1):
+            error = read(block)
+            if error is not None:
+                unread_blocks[block] = error
             if first_only and matches:
                 break
-        return seen, unread_blocks, matches
+        # Keep the successful part of this exact scan. Re-read only unavailable
+        # block pins, once each, and cap extra work even during a broad outage.
+        # A malformed answer, policy rejection or known chain error is not retried.
+        # Remaining holes still prohibit a negative or complete-history verdict.
+        if not (first_only and matches):
+            refill = [b for b, error in unread_blocks.items() if _retryable_weight_read(error)][:8]
+            for block in refill:
+                error = read(block)
+                if error is None:
+                    del unread_blocks[block]
+                else:
+                    unread_blocks[block] = error
+                if first_only and matches:
+                    break
+        return seen, sorted(unread_blocks.items()), sorted(matches)
 
     def weights_set_blocks_for_seat(self, netuid, uid, from_block, to_block):
         """Return all matching WeightsSet block numbers in the inclusive range.

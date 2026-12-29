@@ -5,9 +5,16 @@ with its individual positions. A decoded default zero alone does not prove that
 an otherwise malformed query read the intended key. Manual collateral changes
 and registration principal require separate classification from earnings."""
 
+import hashlib
+import logging
+from collections import Counter
 from dataclasses import dataclass
 
+from .deposit_batches import _args, _name, _require, _unit_success
 from .sources import Refusal
+from .ss58 import NotAnAddress, address_of, public_key_of
+
+_logger = logging.getLogger(__name__)
 
 
 class QuestionNotWellFormed(Refusal):
@@ -183,10 +190,9 @@ def collateral_moved_by_hand(events, *, netuid):
     against the *signer*, and a nominator staking to somebody else's hotkey is a
     different coldkey from that hotkey's owner.
 
-    So a block carrying one of these cannot have its lock movement attributed,
-    and the wallets paid in it are marked unreadable for that day rather than
-    given a delta that silently includes what the miner did. That is the ruled
-    fallback and not a workaround: hold out, mark not-read, and name it.
+    `collateral_hand_moves` finds the coldkey from the signed calls where they
+    prove it. A movement it cannot place still makes every wallet paid in the
+    same EPOCH block unreadable: hold out, mark not-read, and name it.
     """
     moved = set()
     for event in events:
@@ -226,6 +232,285 @@ def collateral_locked_at_registration(events, *, netuid):
         if hotkey in registered:
             locked.add(hotkey)
     return locked
+
+
+# ---- whose collateral an ``add_collateral`` call locked --------------------
+#
+# The event names no coldkey, so it is read from the signed call. Inside a
+# wrapper the coldkey charged is the origin the wrapper dispatches with, and an
+# inner call can fail while the extrinsic succeeds.
+#
+# The runtime deposits a wrapper's own event after everything its inner calls
+# deposited, and rolls back the events of a call that failed. So the events of
+# one extrinsic, read backwards beside its call tree, say exactly which inner
+# calls ran: each wrapper's closing event is always the last one not yet
+# explained. Anything left over, missing or out of place leaves that whole
+# extrinsic unattributed.
+
+#: How many wrappers may stand between the signature and ``add_collateral``.
+MAX_WRAPPER_DEPTH = 5
+
+_ADD_COLLATERAL = ("SubtensorModule", "add_collateral")
+_LOCKED = ("SubtensorModule", "CollateralLocked")
+_BATCHES = {("Utility", "batch"), ("Utility", "batch_all"), ("Utility", "force_batch")}
+_PROXIES = {("Proxy", "proxy"), ("Proxy", "proxy_announced")}
+_MULTISIGS = {("Multisig", "as_multi"), ("Multisig", "as_multi_threshold_1")}
+_ITEM_COMPLETED, _ITEM_FAILED = ("Utility", "ItemCompleted"), ("Utility", "ItemFailed")
+_BATCH_COMPLETED = ("Utility", "BatchCompleted")
+_BATCH_WITH_ERRORS = ("Utility", "BatchCompletedWithErrors")
+_BATCH_INTERRUPTED = ("Utility", "BatchInterrupted")
+_PROXY_EXECUTED = ("Proxy", "ProxyExecuted")
+_MULTISIG_EXECUTED = ("Multisig", "MultisigExecuted")
+_TRACED = {
+    _LOCKED, _ITEM_COMPLETED, _ITEM_FAILED, _BATCH_COMPLETED, _BATCH_WITH_ERRORS,
+    _BATCH_INTERRUPTED, _PROXY_EXECUTED, _MULTISIG_EXECUTED,
+}
+
+
+@dataclass(frozen=True)
+class AddedLock:
+    """One ``add_collateral`` that ran, and the coldkey it charged."""
+
+    coldkey: str
+    rao: int
+    event_ordinal: int
+
+
+@dataclass(frozen=True)
+class HandMoves:
+    """A block's collateral moved by hand: what has a coldkey, and what has none.
+
+    ``unattributed`` holds hotkeys. Registration's own locks, one for each
+    ``NeuronRegistered``, are in neither:
+    `collateral_locked_at_registration` reports those."""
+
+    added: tuple = ()
+    unattributed: tuple = ()
+
+
+def _event_name(event):
+    return event.get("module_id"), event.get("event_id")
+
+
+def _account(value):
+    """The public key of an AccountId or a MultiAddress ``Id``, or a refusal."""
+    if isinstance(value, dict) and set(value) == {"Id"}:
+        value = value["Id"]
+    if isinstance(value, str) and value.startswith("0x"):
+        raw = bytes.fromhex(value[2:])
+        _require(len(raw) == 32)
+        return raw
+    return public_key_of(value)
+
+
+def multisig_account(signatories, threshold):
+    """The account pallet-multisig derives for these public keys and threshold."""
+    keys = sorted(signatories)
+    _require(0 < len(keys) == len(set(keys)) < 2**14 and 0 < threshold < 2**16)
+    # SCALE compact length: one byte below 64, two bytes below 2**14.
+    count = len(keys)
+    length = bytes([count << 2]) if count < 64 else (count << 2 | 1).to_bytes(2, "little")
+    entropy = b"modlpy/utilisuba" + length + b"".join(keys) + threshold.to_bytes(2, "little")
+    return hashlib.blake2b(entropy, digest_size=32).digest()
+
+
+def _carries_a_call(value):
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, dict):
+            if "call_function" in item:
+                return True
+            pending.extend(item.values())
+        elif isinstance(item, (list, tuple)):
+            pending.extend(item)
+    return False
+
+
+def _take(events, *names):
+    _require(events and _event_name(events[-1]) in names)
+    return events.pop()
+
+
+def _succeeded(event):
+    result = event["attributes"]["result"]
+    if isinstance(result, dict) and set(result) == {"Err"}:
+        return False
+    _require(_unit_success(result))
+    return True
+
+
+def _trace(call, origin, events, depth, locks):
+    """Explain one completed call from the end of ``events``, consuming its own.
+
+    Appends ``(event, public key or None)`` to ``locks``. None is a lock made by
+    some call other than ``add_collateral``."""
+    name = _name(call)
+    args = _args(call)
+    if name == _ADD_COLLATERAL:
+        event = _take(events, _LOCKED)
+        observed = event["attributes"]
+        _require(type(args["netuid"]) is int and args["netuid"] == observed["netuid"])
+        _require(_account(args["hotkey"]) == _account(observed["hotkey"]))
+        _require(type(observed["locked"]) is int and observed["locked"] > 0)
+        locks.append((event, origin))
+        return
+    if name not in _BATCHES | _PROXIES | _MULTISIGS:
+        _require(not _carries_a_call(args))  # a wrapper this reader does not know
+        while events and _event_name(events[-1]) == _LOCKED:
+            locks.append((events.pop(), None))
+        return
+
+    _require(depth < MAX_WRAPPER_DEPTH)
+    if name in _BATCHES:
+        calls = args["calls"]
+        _require(isinstance(calls, (list, tuple)))
+        forced = name == ("Utility", "force_batch")
+        closings = [_BATCH_COMPLETED]
+        if forced:
+            closings.append(_BATCH_WITH_ERRORS)
+        elif name == ("Utility", "batch"):
+            closings.append(_BATCH_INTERRUPTED)
+        closing = _take(events, *closings)
+        if _event_name(closing) == _BATCH_INTERRUPTED:
+            index = closing["attributes"]["index"]
+            _require(type(index) is int and 0 <= index < len(calls))
+            calls = calls[:index]
+        failed = 0
+        for inner in reversed(calls):
+            item = _take(events, _ITEM_COMPLETED, *([_ITEM_FAILED] if forced else []))
+            if _event_name(item) == _ITEM_FAILED:
+                failed += 1
+            else:
+                _trace(inner, origin, events, depth + 1, locks)
+        _require(not forced or bool(failed) == (_event_name(closing) == _BATCH_WITH_ERRORS))
+    elif name in _PROXIES:
+        if _succeeded(_take(events, _PROXY_EXECUTED)):
+            _trace(args["call"], _account(args["real"]), events, depth + 1, locks)
+    else:
+        if not events or _event_name(events[-1]) != _MULTISIG_EXECUTED:
+            return  # an approval short of the threshold: the inner call has not run
+        executed = events.pop()
+        if not _succeeded(executed):
+            return
+        threshold = 1 if name[1] == "as_multi_threshold_1" else args["threshold"]
+        _require(type(threshold) is int)
+        others = [_account(other) for other in args["other_signatories"]]
+        account = multisig_account([origin, *others], threshold)
+        observed, inner = executed["attributes"], args["call"]
+        # The execution event must name the derived account. Missing identity
+        # is unreadable evidence, not permission to assume it matched.
+        _require(_account(observed["multisig"]) == account)
+        if observed.get("call_hash") is not None and inner.get("call_hash") is not None:
+            _require(observed["call_hash"] == inner["call_hash"])
+        _trace(inner, account, events, depth + 1, locks)
+
+
+def _locks_of_extrinsic(events, extrinsics, index):
+    """Every ``CollateralLocked`` of one extrinsic with the public key it charged."""
+    _require(extrinsics is not None and 0 <= index < len(extrinsics))
+    own = [e for e in events if type(e.get("extrinsic_idx")) is int and e["extrinsic_idx"] == index]
+    outcomes = [e["event_id"] for e in own if e.get("module_id") == "System"]
+    _require("ExtrinsicFailed" not in outcomes)
+    record = extrinsics[index]
+    if _name(record["call"]) in _BATCHES | _PROXIES | _MULTISIGS:
+        _require(outcomes.count("ExtrinsicSuccess") == 1)
+    traced, locks = [e for e in own if _event_name(e) in _TRACED], []
+    _trace(record["call"], _account(record["address"]), traced, 0, locks)
+    _require(not traced)
+    return locks
+
+
+def collateral_hand_moves(events, extrinsics, *, netuid, block):
+    """Sort this block's hand-made collateral changes by whether a coldkey is proved.
+
+    ``add_collateral`` locks against the coldkey it is dispatched for: the
+    signer, a proxy's ``real``, or the multisig account. The amount is the
+    event's ``locked``: what this call added, never the running
+    ``total_locked`` and never an epoch's pay.
+
+    A lock whose coldkey cannot be established is logged and named, not guessed
+    and not refused: a refusal would let any one miner's unusual transaction
+    stop the day for everybody. ``extrinsics`` is None when this run did not
+    read them, and then no lock can be placed. `MinCollateralSet` is never
+    placed. Only an event with no readable subnet or hotkey refuses."""
+    ours = [e for e in events if e.get("event_id") in BY_HAND and _in_subnet(e, netuid)]
+    # A registration makes at most one lock, so each accounts for one and no
+    # more. Any further lock on the same hotkey was made by some other call.
+    registrations = Counter(
+        (e.get("extrinsic_idx"), e["attributes"][2])
+        for e in events
+        if e.get("event_id") == "NeuronRegistered" and _in_subnet(e, netuid)
+    )
+
+    def lock_key(event):
+        return event.get("extrinsic_idx"), event["attributes"]["hotkey"]
+
+    charged = {}
+    for index in {e.get("extrinsic_idx") for e in ours if _event_name(e) == _LOCKED}:
+        if type(index) is not int:
+            continue
+        try:
+            locks = [
+                (event, address_of(key) if key is not None else None)
+                for event, key in _locks_of_extrinsic(events, extrinsics, index)
+                if event["attributes"]["netuid"] == netuid
+            ]
+            by_other_calls = Counter(lock_key(event) for event, coldkey in locks if not coldkey)
+            _require(all(n <= registrations[key] for key, n in by_other_calls.items()))
+            _require(all(type(event.get("ordinal_in_block")) is int for event, _ in locks))
+        except (NotAnAddress, KeyError, IndexError, TypeError, ValueError, AttributeError):
+            continue
+        charged.update((id(event), coldkey) for event, coldkey in locks if coldkey)
+
+    added, unattributed = [], []
+    for event in ours:
+        hotkey = event["attributes"]["hotkey"]
+        if id(event) in charged:
+            added.append(
+                AddedLock(
+                    charged[id(event)], event["attributes"]["locked"], event["ordinal_in_block"]
+                )
+            )
+        elif _event_name(event) != _LOCKED:
+            unattributed.append(hotkey)
+        elif registrations[lock_key(event)] > 0:
+            registrations[lock_key(event)] -= 1
+        else:
+            unattributed.append(hotkey)
+            _logger.warning(
+                "collateral locked on hotkey %s in block %s (extrinsic %s) was not recorded as "
+                "a locked arrival: its calls and events do not prove which coldkey an "
+                "add_collateral call charged",
+                hotkey,
+                block,
+                event.get("extrinsic_idx"),
+            )
+    return HandMoves(tuple(added), tuple(unattributed))
+
+
+def collateral_added_by_signer(events, extrinsics, *, netuid, block):
+    """Principal each coldkey locked with ``add_collateral``: ``{coldkey: rao}``."""
+    moves = collateral_hand_moves(events, extrinsics, netuid=netuid, block=block)
+    return held_after_swaps(moves.added, ())
+
+
+def held_after_swaps(added, swaps):
+    """The added principal by the coldkey holding it when the block ended.
+
+    A coldkey swap moves the collateral with it, and the lineage counts the old
+    coldkey's rows only for blocks before the swap's. Principal added earlier in
+    the swap's own block therefore belongs to the new coldkey's row, or neither
+    coldkey's history would contain it. Added after the swap, it stays put."""
+    held = {}
+    ordered = sorted(swaps, key=lambda swap: swap.event_ordinal)
+    for lock in added:
+        holder = lock.coldkey
+        for swap in ordered:
+            if swap.event_ordinal > lock.event_ordinal and swap.old_coldkey == holder:
+                holder = swap.new_coldkey
+        held[holder] = held.get(holder, 0) + lock.rao
+    return held
 
 
 def settle_effect(*, before_rao, after_rao, announced_rao):

@@ -2314,6 +2314,26 @@ def tick(
     )
 
 
+def _defer_epoch_maintenance(chain, pending):
+    """Give a proven closed pending day priority; preserve unknown-send reconciliation."""
+    if (pending is None or getattr(chain, "publish_mode", None) != "direct"
+            or not (getattr(chain, "epoch_collection", False)
+                    or getattr(chain, "epoch_republication", False))):
+        return False
+    ready = getattr(chain, "closed_day_ready", None)
+    if not callable(ready):
+        return False
+    try:
+        if ready(pending["day"]) is not True:
+            return False
+        intent = getattr(chain, "_publish_intent", None)
+        return intent is None or intent.load() is None
+    except (Exception, Refusal):
+        # Without a proven scheduling hint retain the existing maintenance path.
+        # This changes no permission to publish and never clears an intent.
+        return False
+
+
 def run_forever(
     chain,
     *,
@@ -2539,7 +2559,10 @@ def run_forever(
             # return-tuple element). Round 13 (2026-08-29).
             last_attempted_tempo = result.last_attempted_tempo
             from .epoch_work import maintain
-            maintain(chain, lock_path)
+            if _defer_epoch_maintenance(chain, day_catchup.get("pending")):
+                diagnostic("[epoch] deferred background maintenance for the closed pending daily close")
+            else:
+                maintain(chain, lock_path)
             from .report_runtime import publish_weekly, publish_daily_supplements
             publish_weekly(chain)
             publish_daily_supplements(chain)

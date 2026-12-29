@@ -599,6 +599,26 @@ def test_a_store_with_an_open_write_is_refused_rather_than_copied(tmp_path):
     store._conn.execute("ROLLBACK")
 
 
+def test_file_lineage_view_releases_setup_transaction_before_raw_store_writes(tmp_path):
+    store = history(a_store(tmp_path), swapped)
+    store._conn.execute("PRAGMA busy_timeout=50")
+    view = cl.LineageStore(store, folded_lineage())
+    try:
+        assert view.noah_deposits(NEW, SWAP_DAY) == 4_000_000_000
+        # A long-lived scoring view must not pin the main database while the
+        # same validator records the following day's already-collected samples.
+        day = LAST_DAY + 1
+        store.mark_day_sampled(day, 300, 2000, 2099)
+        assert view.sampling_of_day(day) == {
+            "day": day, "stride": 300, "from_block": 2000, "to_block": 2099,
+        }
+        assert not view._conn.in_transaction
+        assert view.noah_deposits(NEW, SWAP_DAY) == 4_000_000_000
+    finally:
+        view.close()
+        store.close()
+
+
 def test_seat_lineage_coldkeys_keeps_only_swaps_connected_to_a_paid_seat(tmp_path):
     store = a_store(tmp_path)
     assert cl.seat_lineage_coldkeys(store._conn) == set()

@@ -51,9 +51,11 @@ Runtime 601 requires the additive signed registry. See [runtime 601 compatibilit
 
 Runtime 602 also requires the additive signed registry. See [runtime 602 compatibility](RUNTIME_602.md) for its official source, WASM identity and consumer-specific qualification.
 
+Runtime 603 and604 also require the additive signed registry. See [runtime603 compatibility](RUNTIME_603.md) and [runtime604 compatibility](RUNTIME_604.md) for official source/WASM/V15 metadata identities and consumer qualification.
+
 ## Install the reviewed Finney registry
 
-This release supplies signed approvals for Finney 497, 498, 499, 501, 502, 506, 507, 508, 509, 600, 601 and **602 / transaction version 3**, covering `burn`, `ema`, `reports`, `token` and `weights`. Bundled report pins cover the report tool; validator weights and token/EMA/burn consumers must also configure this signed registry.
+This release supplies signed approvals for Finney 497, 498, 499, 501, 502, 506, 507, 508, 509, 600, 601, 602, 603 and **604 / transaction version 3**, covering `burn`, `ema`, `reports`, `token` and `weights`. Bundled report pins cover the report tool; validator weights and token/EMA/burn consumers must also configure this signed registry.
 
 The actual public Ed25519 verification value is distributed in [finney-public-key.txt](../runtime-approvals/finney-public-key.txt). It is independent of miner and validator wallets. The SHA-256 fingerprint of its decoded 32 bytes is `c6703e557d01f4276e406c24ae01457c2d4ce3531f9e8fe01ec9a45d84573f89`. Check that fingerprint against your trusted release channel before first use; a download URL alone does not establish trust.
 

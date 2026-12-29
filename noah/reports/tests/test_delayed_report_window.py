@@ -46,16 +46,16 @@ def test_overlimit_refuses_before_request_can_be_frozen(original,tmp_path):
     with pytest.raises(ReportError,match='window distance'):
         validate_shared_window({'schema':'noah.report-shared-window/2','reader':'reader_a','binding':window_binding(request['policy']['required_rounds'][0],request['evaluation'],10000),'files':[]})
 
-def test_shared_window_identity_and_independent_budgets_unchanged(original):
+def test_shared_window_identity_and_selected_capacity_bounds(original):
     request=request_at(original,11661)
     assert eligible(request)
     request['policy']['required_rounds'][1]['block_number']+=1
     assert not eligible(request)
     budget=budget_for_request(original)
     try:
-        assert budget.max_calls==200000 and budget.total_limit==1280*1024**2
-        assert 3599<budget.remaining()<=3600
-        assert SHARED_LIMITS.total_bytes==512*1024**2 and SHARED_LIMITS.total_expanded_bytes==1280*1024**2
+        assert budget.max_calls==200000 and budget.total_limit==3840*1024**2
+        assert 7199<budget.remaining()<=7200
+        assert SHARED_LIMITS.total_bytes==1536*1024**2 and SHARED_LIMITS.total_expanded_bytes==3840*1024**2
         assert ANCESTRY_LIMIT==10000
     finally:budget.close()
 
