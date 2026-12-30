@@ -32,7 +32,7 @@
     },
     ".github/workflows/checks.yml": {
       "mode": "100644",
-      "sha256": "3b92620821c8672c8ac77586800b0c575a97a690e7b0e23fc6b1f1e9680b2ef7"
+      "sha256": "b7c87cf06ec4bbea634a58c16199955f885e17c1f7448f7793572a9959c338f0"
     },
     ".github/workflows/dependency-audit.yml": {
       "mode": "100644",
