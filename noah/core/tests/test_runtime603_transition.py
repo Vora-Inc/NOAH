@@ -19,11 +19,11 @@ def identity(monkeypatch):
     monkeypatch.setenv("NOAH_RUNTIME_APPROVALS", str(registry))
     monkeypatch.setenv("NOAH_RUNTIME_APPROVAL_KEY", key)
     rows = verify(registry.read_bytes(), key)
-    assert set(rows) == {(GENESIS, n) for n in (497,498,499,501,502,506,507,508,509,600,601,602,603,604)}
+    assert set(rows) == {(GENESIS, n) for n in (497,498,499,501,502,506,507,508,509,600,601,602,603,604,607)}
     row = rows[(GENESIS,603)]
     assert (row.transaction,row.code,row.metadata,row.source,row.capabilities) == (
         3,CODE,METADATA,"8f13c4442fd62a29c7f850e1244cc9053104ebb1",CAPABILITIES)
-    assert sha256(registry.read_bytes()).hexdigest() == "729d9ab058b09f9e679b89e2493e956736590d4f8b65623fd8fa18c1591686ac"
+    assert sha256(registry.read_bytes()).hexdigest() == "6bbc42f17dbea576a0ed851995c790886c6b331a9fbec920bdb83528b4ccb101"
     return dict(genesis=GENESIS,spec=603,transaction=3,code=CODE,metadata=METADATA)
 
 def test_exact603_identity_admits_all_five_consumers(identity):
