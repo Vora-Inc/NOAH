@@ -19,11 +19,11 @@ def identity(monkeypatch):
     monkeypatch.setenv("NOAH_RUNTIME_APPROVALS", str(registry))
     monkeypatch.setenv("NOAH_RUNTIME_APPROVAL_KEY", key)
     rows = verify(registry.read_bytes(), key)
-    assert set(rows) == {(GENESIS, n) for n in (497,498,499,501,502,506,507,508,509,600,601,602,603,604,607)}
+    assert set(rows) == {(GENESIS, n) for n in (497,498,499,501,502,506,507,508,509,600,601,602,603,604,606,607)}
     row = rows[(GENESIS,607)]
     assert (row.transaction,row.code,row.metadata,row.source,row.capabilities) == (
         3,CODE,METADATA,"f28fe2cc5b6354987f56e90626a4657fb78a03fa",CAPABILITIES)
-    assert sha256(registry.read_bytes()).hexdigest() == "6bbc42f17dbea576a0ed851995c790886c6b331a9fbec920bdb83528b4ccb101"
+    assert sha256(registry.read_bytes()).hexdigest() == "8bcf2a81e967ccf5b7c85b6e04119a492279c177cdbd25ea8c0a59dcdd2be041"
     return dict(genesis=GENESIS,spec=607,transaction=3,code=CODE,metadata=METADATA)
 
 def test_exact607_identity_admits_all_five_consumers(identity):
@@ -62,3 +62,15 @@ def test607_typescript_admits_exact_registry_and_rejects_boundaries(identity, tm
     monkeypatch.setenv('NOAH_RUNTIME_APPROVALS',str(corrupt))
     refusal = "const {approvedMetadata}=await import(process.argv[1]);const i=JSON.parse(process.argv[2]);if(approvedMetadata(i.genesis,i.spec,i.transaction,i.code,'weights')!==undefined)process.exit(2);"
     assert subprocess.run(['node','--input-type=module','-e',refusal,module,json.dumps(identity)],check=False).returncode == 0
+
+
+def test_historical606_read_caps_preserve_weight_refusal(identity):
+    historical = dict(genesis=GENESIS,spec=606,transaction=3,
+        code="0x42cd10f1975964debc23a6f4ab2c6fcd391667008f1666d35fbb16726bb672f1",
+        metadata="a792c82530020cdedb61541392cdfedf5fcb97bd64ee26e2519b6cd9d3340d20")
+    assert approved_capabilities(historical) == ['burn','ema','reports','token']
+    import subprocess,json
+    root = Path(__file__).resolve().parents[3]
+    module = (root / 'verification/noah-ts/src/runtime_compatibility.ts').as_uri()
+    script = "const {approvedMetadata}=await import(process.argv[1]);const i=JSON.parse(process.argv[2]);for(const cap of ['burn','ema','reports','token']){if(approvedMetadata(i.genesis,i.spec,i.transaction,i.code,cap)!==i.metadata)process.exit(2);}if(approvedMetadata(i.genesis,i.spec,i.transaction,i.code,'weights')!==undefined)process.exit(3);"
+    assert subprocess.run(['node','--input-type=module','-e',script,module,json.dumps(historical)],check=False).returncode == 0
