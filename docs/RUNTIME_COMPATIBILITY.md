@@ -71,7 +71,7 @@ python -B -m noah.chain.runtime_upgrade install \
   --file runtime-approvals/finney.approvals
 ```
 
-The verifier must report `installed` with twelve entries for this release. The signed registry SHA-256 is `0af5eca7b44429630ee00fcb3a2c1e0c1935432e4e707097bb429e67da1ef43c`. The installer rejects a bad signature or any update that removes or changes an existing qualification.
+The verifier must report `installed` with seventeen entries for this release. The signed registry SHA-256 is `2fd53829f9c9a082aeb76ac9dc68730a1439b333047c2b2e84c80ebc7cbcfec5`. The installer rejects a bad signature or any update that removes or changes an existing qualification.
 
 Use an absolute regular path with no symlink aliases. Keep both environment variables available to miner/report processes. Add those same two resolved values to the validator settings file if it starts with `--env`; shell exports do not override that file. Give Python and TypeScript verifiers the same path and key. The file and download URL remain untrusted until signature verification succeeds.
 

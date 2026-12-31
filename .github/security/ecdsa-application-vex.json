@@ -224,7 +224,7 @@
     },
     "docs/RUNTIME_COMPATIBILITY.md": {
       "mode": "100644",
-      "sha256": "57486b67f055db396110b6312d1cbadfea636a6a28370467d217e949d21d1e14"
+      "sha256": "3120defb2aef241b35db3a3c836f2a48b967628c727b9014606b48daf91fc0d2"
     },
     "docs/SCORING.md": {
       "mode": "100644",
@@ -3525,7 +3525,7 @@
   },
   "review": {
     "date": "2026-12-31",
-    "evidence_sha256": "4492930576a3f5c4b22d5e7f9887f668b86472936a62be82e316473e458585b7",
+    "evidence_sha256": "b419761778b3ad14b4295ba075dc3b1726ac305d8c3799b5d58954540596d219",
     "owner": "Codex runtime608 application source reviewer",
     "status": "reviewed"
   },
