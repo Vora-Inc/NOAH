@@ -55,7 +55,7 @@ Runtime 603 and604 also require the additive signed registry. See [runtime603 co
 
 ## Install the reviewed Finney registry
 
-This release supplies signed approvals for Finney 497, 498, 499, 501, 502, 506, 507, 508, 509, 600, 601, 602, 603 and **604 / transaction version 3**, covering `burn`, `ema`, `reports`, `token` and `weights`. Bundled report pins cover the report tool; validator weights and token/EMA/burn consumers must also configure this signed registry.
+This release supplies signed approvals for Finney 497, 498, 499, 501, 502, 506, 507, 508, 509, 600, 601, 602, 603, 604, historical606 (read capabilities only) and **607 / transaction version 3**, covering `burn`, `ema`, `reports`, `token` and `weights`. Bundled report pins cover the report tool; validator weights and token/EMA/burn consumers must also configure this signed registry.
 
 The actual public Ed25519 verification value is distributed in [finney-public-key.txt](../runtime-approvals/finney-public-key.txt). It is independent of miner and validator wallets. The SHA-256 fingerprint of its decoded 32 bytes is `c6703e557d01f4276e406c24ae01457c2d4ce3531f9e8fe01ec9a45d84573f89`. Check that fingerprint against your trusted release channel before first use; a download URL alone does not establish trust.
 
@@ -149,3 +149,7 @@ implementation (`-name` only matches a basename):
 ```sh
 find noah -type f -path '*/reports/backing/*' \( -name 'constants.py' -o -name 'commitment_quota.py' \)
 ```
+
+Runtime 607 requires the additive signed registry. See [runtime 607 compatibility](RUNTIME_607.md) for exact identities, account-policy review and qualification limits.
+
+The607registry includes historical606 for parent-dependent token/report replay. It does not authorize606weight publication. The strict EMA schema guard remains enforced at exact runtime-upgrade blocks.

@@ -32,7 +32,7 @@
     },
     ".github/workflows/checks.yml": {
       "mode": "100644",
-      "sha256": "3b92620821c8672c8ac77586800b0c575a97a690e7b0e23fc6b1f1e9680b2ef7"
+      "sha256": "b7c87cf06ec4bbea634a58c16199955f885e17c1f7448f7793572a9959c338f0"
     },
     ".github/workflows/dependency-audit.yml": {
       "mode": "100644",
@@ -214,9 +214,13 @@
       "mode": "100644",
       "sha256": "7d303259a9fbde8ba5a4057dcbfc6aec3b988f806e6e224229e8176e1f9cb880"
     },
+    "docs/RUNTIME_607.md": {
+      "mode": "100644",
+      "sha256": "219af05def2bce74f0a4f65d83e38d58c5d15c7fe099d3413474d6ef5111f377"
+    },
     "docs/RUNTIME_COMPATIBILITY.md": {
       "mode": "100644",
-      "sha256": "8819f79491851e962233f57febff6faf0a6ba7b085bf8ba9a1c1744cfbacbb11"
+      "sha256": "aa673287796f3767f4de0b398d4a0c74b25d6bedd54e5d8b7423819e9ca3582c"
     },
     "docs/SCORING.md": {
       "mode": "100644",
@@ -1340,39 +1344,43 @@
     },
     "noah/core/tests/test_runtime506_transition.py": {
       "mode": "100644",
-      "sha256": "4fc9358d7ac142ea1049e3d892f093f61f52a211ab51d49330d73007edbd2b30"
+      "sha256": "0cecb28a24120119026b352361fc92ea44630818fc14a51dc8713813210f6cae"
     },
     "noah/core/tests/test_runtime508_transition.py": {
       "mode": "100644",
-      "sha256": "07b2b3b5cc8e9e78910d1b6c7e2307c56575377dc974c26cf972406ffeeb47cf"
+      "sha256": "4f837ef6401599d70130eefb3bb64c106fae4f49364a743c2189b254da66d5d2"
     },
     "noah/core/tests/test_runtime509_transition.py": {
       "mode": "100644",
-      "sha256": "4a5e255779f4d7fc4cb383383fe21d67dd2b8398eaed953414076fcf16072aae"
+      "sha256": "5903ca5c6c485baad28525afd53416d9203d5643ebd5a65e1665fd8fed0c9f93"
     },
     "noah/core/tests/test_runtime600_transition.py": {
       "mode": "100644",
-      "sha256": "297ccc7c17624fa275e735542f527c47efeb3a6b4b44e2e1f79c2eb27cbddd91"
+      "sha256": "8a6b5d1d61f1113d1892c64239877504271c4717301bd730f5e37c1f9bea1760"
     },
     "noah/core/tests/test_runtime601_transition.py": {
       "mode": "100644",
-      "sha256": "e745ffdba6d069e270187b949507226f71fe8520b1c8f1c86f68dc788a229f0b"
+      "sha256": "ce1e590c44b8093244e90fb90c4146d44e83969bd808b7377f2f31e6841c268f"
     },
     "noah/core/tests/test_runtime602_transition.py": {
       "mode": "100644",
-      "sha256": "d04488fa56744c3afd2f26a0d8fb8133be981a2fc14dc798ba93e966874b01bd"
+      "sha256": "a4f8273ac4ddb4458a43a68fb9eeeaa7c9bdf6ac3dbb1902effa6f9027a37551"
     },
     "noah/core/tests/test_runtime603_transition.py": {
       "mode": "100644",
-      "sha256": "29ca7afbd142372060da1af6c64f3efa7929050ad7814ac531daa0e1c1281db9"
+      "sha256": "72eb0d22865b8f0e52403cb01c6c7b4a204ecd2214a4e440b8ad3d8c83662744"
     },
     "noah/core/tests/test_runtime604_transition.py": {
       "mode": "100644",
-      "sha256": "9e886d0226dd141d69e8b66b2bdacac9029337864f8ee5b1776a88083d78e5c5"
+      "sha256": "ba9ecd63cc9155831efd0f77d086bf65b591847100082b9edb8c0622662d0f5d"
+    },
+    "noah/core/tests/test_runtime607_transition.py": {
+      "mode": "100644",
+      "sha256": "6afcb3c644b2b4eaabefc55cfd3d57ce84afa57a2060b1ad4bf6a81591f0310f"
     },
     "noah/core/tests/test_runtime_compatibility.py": {
       "mode": "100644",
-      "sha256": "2c3ab7a416778f6b1bada1b7bdd2627bed778f333d71fb8d506abe4d7428532c"
+      "sha256": "dc233b142f1593731a7c1a55a4cf13037e64e1094f97c2f500705a95fa3d03cf"
     },
     "noah/core/tests/test_runtime_events.py": {
       "mode": "100644",
@@ -3120,7 +3128,7 @@
     },
     "runtime-approvals/finney.approvals": {
       "mode": "100644",
-      "sha256": "729d9ab058b09f9e679b89e2493e956736590d4f8b65623fd8fa18c1591686ac"
+      "sha256": "8bcf2a81e967ccf5b7c85b6e04119a492279c177cdbd25ea8c0a59dcdd2be041"
     },
     "scripts/build_verification_bundle.py": {
       "mode": "100644",

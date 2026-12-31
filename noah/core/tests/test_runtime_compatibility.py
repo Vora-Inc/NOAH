@@ -246,13 +246,13 @@ def test_distributed_finney_registry_preserves_502_in_python_and_typescript(monk
     registry = root / 'runtime-approvals/finney.approvals'
     key = (root / 'runtime-approvals/finney-public-key.txt').read_text().strip()
     data = registry.read_bytes()
-    registry_sha256 = '729d9ab058b09f9e679b89e2493e956736590d4f8b65623fd8fa18c1591686ac'
+    registry_sha256 = '8bcf2a81e967ccf5b7c85b6e04119a492279c177cdbd25ea8c0a59dcdd2be041'
     assert hashlib.sha256(data).hexdigest() == registry_sha256
     rows = verify(data, key)
     genesis = '0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03'
     code = '0x75c89480832a120dff0163a2abca837efd5b6ed6ea9da3e23ddb8efefff949d3'
     metadata = 'ba1dcb66dce0d214d35a373b2bf296ca2a50f94a43d7ae4568d9433d3bed1385'
-    assert {spec for chain, spec in rows if chain == genesis} == {497, 498, 499, 501, 502, 506, 507, 508, 509, 600, 601, 602, 603, 604}
+    assert {spec for chain, spec in rows if chain == genesis} == {497, 498, 499, 501, 502, 506, 507, 508, 509, 600, 601, 602, 603, 604, 606, 607}
     row = rows[(genesis, 502)]
     assert row.metadata == metadata and row.source == '5bc718c48d93444b17787504affebda7999fd53a'
     monkeypatch.setenv('NOAH_RUNTIME_APPROVALS', str(registry))
