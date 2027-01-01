@@ -55,7 +55,7 @@ Runtime 603 and604 also require the additive signed registry. See [runtime603 co
 
 ## Install the reviewed Finney registry
 
-This release supplies signed approvals for Finney 497, 498, 499, 501, 502, 506, 507, 508, 509, 600, 601, 602, 603, 604, historical606 (read capabilities only) and **607 / transaction version 3**, covering `burn`, `ema`, `reports`, `token` and `weights`. Bundled report pins cover the report tool; validator weights and token/EMA/burn consumers must also configure this signed registry.
+This release supplies signed approvals for Finney 497, 498, 499, 501, 502, 506, 507, 508, 509, 600, 601, 602, 603, 604, historical606 (read capabilities only),607 and **608 / transaction version 3**, covering `burn`, `ema`, `reports`, `token` and `weights`. Bundled report pins cover the report tool; validator weights and token/EMA/burn consumers must also configure this signed registry.
 
 The actual public Ed25519 verification value is distributed in [finney-public-key.txt](../runtime-approvals/finney-public-key.txt). It is independent of miner and validator wallets. The SHA-256 fingerprint of its decoded 32 bytes is `c6703e557d01f4276e406c24ae01457c2d4ce3531f9e8fe01ec9a45d84573f89`. Check that fingerprint against your trusted release channel before first use; a download URL alone does not establish trust.
 
@@ -71,7 +71,7 @@ python -B -m noah.chain.runtime_upgrade install \
   --file runtime-approvals/finney.approvals
 ```
 
-The verifier must report `installed` with twelve entries for this release. The signed registry SHA-256 is `0af5eca7b44429630ee00fcb3a2c1e0c1935432e4e707097bb429e67da1ef43c`. The installer rejects a bad signature or any update that removes or changes an existing qualification.
+The verifier must report `installed` with seventeen entries for this release. The signed registry SHA-256 is `2fd53829f9c9a082aeb76ac9dc68730a1439b333047c2b2e84c80ebc7cbcfec5`. The installer rejects a bad signature or any update that removes or changes an existing qualification.
 
 Use an absolute regular path with no symlink aliases. Keep both environment variables available to miner/report processes. Add those same two resolved values to the validator settings file if it starts with `--env`; shell exports do not override that file. Give Python and TypeScript verifiers the same path and key. The file and download URL remain untrusted until signature verification succeeds.
 
@@ -153,3 +153,5 @@ find noah -type f -path '*/reports/backing/*' \( -name 'constants.py' -o -name '
 Runtime 607 requires the additive signed registry. See [runtime 607 compatibility](RUNTIME_607.md) for exact identities, account-policy review and qualification limits.
 
 The607registry includes historical606 for parent-dependent token/report replay. It does not authorize606weight publication. The strict EMA schema guard remains enforced at exact runtime-upgrade blocks.
+
+Runtime608 requires the additive signed registry. See [runtime608 compatibility](RUNTIME_608.md) for the root-only contract change, exact identities and qualification limits. The607qualification and historical606read support remain intact.
